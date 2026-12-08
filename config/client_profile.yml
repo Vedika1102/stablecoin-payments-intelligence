@@ -1,0 +1,14 @@
+# Illustrative client profile used to turn per-payout results into dollars and pilot timelines.
+# The client is anonymized and these volumes are planning assumptions agreed with the client's
+# payments team, not measured data. Every report that uses them says so. Change them here and rerun.
+client: Mid-size cross-border payouts fintech (anonymized)
+monthly_payouts: 25000            # seller and freelancer payouts per month, all corridors
+small_payout_share: 0.80          # share of payouts under $1,000
+median_payout_usd: 250
+current_payout_run_hour_utc: 15   # today's single daily wire run, 15:00 UTC (10:00 Eastern)
+payout_sla_hours: 24              # payouts approved by 00:00 UTC must land the same UTC day
+pilot:
+  eligible_share: 0.40            # sellers in the pilot corridors who have a wallet or would create one
+  allocation: 0.5                 # 50/50 randomization
+  alpha: 0.05
+  power: 0.80

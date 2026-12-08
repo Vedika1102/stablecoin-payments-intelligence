@@ -2,7 +2,7 @@
 START ?= 2023-07-01
 END   ?= 2025-06-30
 
-.PHONY: setup test bronze registry silver gold lake warehouse analysis extracts package tf-validate all
+.PHONY: setup test bronze registry silver gold lake warehouse analysis extracts catalog wbr client package tf-validate all
 
 setup:
 	pip install -r requirements.txt
@@ -34,6 +34,17 @@ analysis:
 extracts:
 	python -m analysis.export_tableau_extracts
 
+catalog:                                      # validate the metric catalog, run its tests, render docs
+	python -m metrics.render_docs
+
+wbr:                                          # weekly business review for the latest complete week
+	python -m wbr.build
+
+client:                                       # client deliverables: business case, fee timing, pilot design
+	python -m analysis.q5_payout_business_case
+	python -m analysis.q6_fee_timing
+	python -m analysis.q7_pilot_design
+
 package:                                      # artefacts the Glue jobs load from S3
 	mkdir -p dist && rm -f dist/lakehouse.zip && zip -qr dist/lakehouse.zip lakehouse -x '*__pycache__*'
 	cp config/tokens.csv dist/
@@ -41,4 +52,4 @@ package:                                      # artefacts the Glue jobs load fro
 tf-validate:
 	cd infra/terraform && terraform init -backend=false -input=false && terraform fmt -check -recursive && terraform validate
 
-all: lake warehouse analysis extracts
+all: lake warehouse analysis extracts catalog wbr client

@@ -1,0 +1,24 @@
+name: new_payee_wallets
+display_name: New payee wallets
+summary: Wallets whose first ever stablecoin activity was receiving funds, by month of first receipt.
+business_definition: >
+  Wallets with no stablecoin activity since July 2023 whose first activity on or after January 2024
+  was a receipt. The closest public proxy for a newly onboarded payout recipient.
+type: count
+unit: wallets
+direction: higher_is_better
+owner: Growth analytics
+source: marts.mart_wallet_activation_funnel
+time_column: cohort_month
+grain: month
+expression: sum(new_wallets)
+dimensions: [primary_token, first_receive_band]
+does_not_answer: New people. Exchanges create millions of deposit addresses.
+caveats:
+  - Monthly grain only, so it is not on the weekly scorecard.
+tests:
+  - {type: not_null}
+  - {type: sum_of_parts, dimension: primary_token}
+  - {type: sum_of_parts, dimension: first_receive_band}
+example_questions:
+  - How many new recipient wallets appeared in May 2025?

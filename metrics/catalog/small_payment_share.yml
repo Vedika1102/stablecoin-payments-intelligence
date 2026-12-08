@@ -1,0 +1,28 @@
+name: small_payment_share
+display_name: Small payment share
+summary: Share of real stablecoin transfers that look like small payments.
+business_definition: >
+  Small payments divided by all stablecoin transfers excluding spam. Tells the business whether
+  payment-like use is growing faster or slower than trading and treasury flows.
+type: ratio
+unit: percent
+direction: higher_is_better
+owner: Payments analytics
+source: marts.mart_payment_mix_daily
+time_column: activity_date
+grain: day
+numerator: sum(case when flow_category = 'p2p_small_ticket' then transfers else 0 end)
+denominator: sum(case when flow_category <> 'dust_spam' then transfers else 0 end)
+dimensions: [token_symbol, protocol_era]
+not_allowed:
+  - dimension: flow_category
+    reason: The numerator is one flow category, so the ratio would be 0 or 1.
+does_not_answer: Share of value. Small payments are about 28% of transfers but under 0.1% of dollars moved.
+caveats:
+  - Ratios do not add up across tokens. Read each token's share against its own total.
+tests:
+  - {type: not_null}
+  - {type: range, min: 0.05, max: 0.6}
+example_questions:
+  - Is the payment-like share of USDT growing?
+wbr: {order: 3, format: percent}

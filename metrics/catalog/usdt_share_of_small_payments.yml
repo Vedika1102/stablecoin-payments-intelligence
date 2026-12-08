@@ -1,0 +1,26 @@
+name: usdt_share_of_small_payments
+display_name: USDT share of small payments
+summary: How much of the payment-like flow runs on USDT rather than USDC, DAI or PYUSD.
+business_definition: USDT small payments divided by all small payments.
+type: ratio
+unit: percent
+direction: neutral
+owner: Payments analytics
+source: marts.mart_payment_mix_daily
+time_column: activity_date
+grain: day
+numerator: sum(case when token_symbol = 'USDT' then transfers else 0 end)
+denominator: sum(transfers)
+filters:
+  - flow_category = 'p2p_small_ticket'
+dimensions: [protocol_era]
+not_allowed:
+  - dimension: token_symbol
+    reason: The numerator is one token, so splitting by token gives 0 or 1.
+does_not_answer: Which token payees prefer. It reflects where payers send, which is shaped by exchanges.
+tests:
+  - {type: not_null}
+  - {type: range, min: 0.3, max: 0.95}
+example_questions:
+  - Should payouts default to USDT or USDC?
+wbr: {order: 5, format: percent}

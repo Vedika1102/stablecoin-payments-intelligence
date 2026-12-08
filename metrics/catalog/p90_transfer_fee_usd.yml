@@ -1,0 +1,25 @@
+name: p90_transfer_fee_usd
+display_name: Expensive-hour fee (p90)
+summary: The fee in the most expensive 10% of hours. Tells finance how bad a spike gets.
+business_definition: 90th percentile across hours of the estimated fee for one stablecoin transfer.
+type: aggregate
+unit: usd
+direction: lower_is_better
+owner: Payments analytics
+source: marts.mart_fee_hourly_panel
+time_column: activity_date
+grain: hour
+expression: quantile_cont(est_transfer_fee_usd, 0.9)
+dimensions: [protocol_era, day_of_week]
+does_not_answer: The single worst hour. Use max for that.
+tests:
+  - {type: not_null}
+  - {type: range, min: 0.01, max: 200}
+  - name: p90_at_least_median
+    type: sql
+    sql: >
+      select activity_date from marts.mart_fee_hourly_panel group by 1
+      having quantile_cont(est_transfer_fee_usd, 0.9) < median(est_transfer_fee_usd)
+example_questions:
+  - How much should we budget for fee spikes?
+wbr: {order: 7, format: usd}

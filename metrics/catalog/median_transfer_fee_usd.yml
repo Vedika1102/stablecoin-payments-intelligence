@@ -1,0 +1,24 @@
+name: median_transfer_fee_usd
+display_name: Median transfer fee
+summary: What it typically costs to send one stablecoin transfer on mainnet.
+business_definition: >
+  Median across hours of the estimated network fee for one stablecoin transfer, priced as base fee
+  times 65,000 gas times the on-chain ETH/USD price. The cost a payouts product pays per payout.
+type: aggregate
+unit: usd
+direction: lower_is_better
+owner: Payments analytics
+source: marts.mart_fee_hourly_panel
+time_column: activity_date
+grain: hour
+expression: median(est_transfer_fee_usd)
+dimensions: [protocol_era, hour_of_day, day_of_week]
+does_not_answer: The fee a given user paid. Priority tips are excluded, so this is a lower bound.
+caveats:
+  - Median of hourly averages, not of individual transfers.
+tests:
+  - {type: not_null}
+  - {type: range, min: 0.01, max: 100}
+example_questions:
+  - What did a payout cost to send last week?
+wbr: {order: 6, format: usd}

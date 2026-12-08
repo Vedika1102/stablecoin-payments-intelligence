@@ -1,0 +1,26 @@
+name: month3_payee_retention
+display_name: Month-3 payee retention
+summary: Share of new payee wallets still active in their third month.
+business_definition: >
+  New payee wallets active in calendar month 3 after first receipt, divided by new payee wallets.
+  Only cohorts whose month 3 is fully observed are counted, so recent cohorts do not drag the rate down.
+type: ratio
+unit: percent
+direction: higher_is_better
+owner: Growth analytics
+source: marts.mart_wallet_activation_funnel
+time_column: cohort_month
+grain: month
+numerator: sum(active_month_3)
+denominator: sum(new_wallets)
+filters:
+  - month_3_observed
+dimensions: [primary_token, first_receive_band]
+does_not_answer: Whether the same person came back with a new address.
+caveats:
+  - Pooled with pass-through wallets, which retain at 5%. See docs/findings_memo.md.
+tests:
+  - {type: not_null}
+  - {type: range, min: 0.0, max: 0.5}
+example_questions:
+  - Do payees who receive $100 or more stick around longer?

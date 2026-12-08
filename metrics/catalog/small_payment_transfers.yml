@@ -1,0 +1,30 @@
+name: small_payment_transfers
+display_name: Small payments
+summary: Wallet-to-wallet transfers under $1,000, the payment-like flow a payouts product competes for.
+business_definition: >
+  Count of transfers where both sender and receiver are ordinary wallets (not contracts) and the
+  amount is at least $0.01 and under $1,000.
+type: count
+unit: transfers
+direction: higher_is_better
+owner: Payments analytics
+source: marts.mart_payment_mix_daily
+time_column: activity_date
+grain: day
+expression: sum(transfers)
+filters:
+  - flow_category = 'p2p_small_ticket'
+dimensions: [token_symbol, protocol_era]
+not_allowed:
+  - dimension: flow_category
+    reason: The metric is itself one flow category, so splitting by it is meaningless.
+does_not_answer: Whether a transfer was a purchase, a payout or a person moving funds between their own wallets.
+caveats:
+  - Wallet means an externally owned address, not a person.
+tests:
+  - {type: not_null}
+  - {type: range, min: 10000, max: 1000000}
+  - {type: sum_of_parts, dimension: token_symbol}
+example_questions:
+  - Which token carried most of the small payments last month?
+wbr: {order: 2, format: count}

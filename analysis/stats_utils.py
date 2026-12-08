@@ -38,6 +38,24 @@ def mde_two_proportions(p_baseline: float, n_per_arm: int, alpha: float = 0.05, 
     return (z_a + z_b) * math.sqrt(2 * p_baseline * (1 - p_baseline) / n_per_arm)
 
 
+def sample_size_paired_means(sd_diff: float, mde: float, alpha: float = 0.05, power: float = 0.80) -> int:
+    """Pairs needed for a paired t-test to detect a mean difference `mde` (normal approximation, +1 for t)."""
+    z_a, z_b = stats.norm.ppf(1 - alpha / 2), stats.norm.ppf(power)
+    return math.ceil(((z_a + z_b) * sd_diff / mde) ** 2) + 1
+
+
+def simulated_power_two_proportions(p_baseline: float, mde_abs: float, n_per_arm: int, alpha: float = 0.05,
+                                    n_sims: int = 4000, seed: int = 11) -> float:
+    """Monte Carlo check of a sample size: share of simulated experiments where the z-test rejects."""
+    rng = np.random.default_rng(seed)
+    x_c = rng.binomial(n_per_arm, p_baseline, n_sims)
+    x_t = rng.binomial(n_per_arm, p_baseline + mde_abs, n_sims)
+    p_pool = (x_c + x_t) / (2 * n_per_arm)
+    se = np.sqrt(p_pool * (1 - p_pool) * 2 / n_per_arm)
+    z = (x_t - x_c) / n_per_arm / se
+    return float(np.mean(np.abs(z) > stats.norm.ppf(1 - alpha / 2)))
+
+
 def srm_check(n_control: int, n_treatment: int, expected_ratio: float = 0.5) -> dict:
     """Sample ratio mismatch: chi-squared goodness of fit against the planned split."""
     total = n_control + n_treatment

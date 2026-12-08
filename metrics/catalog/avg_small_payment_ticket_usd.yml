@@ -1,0 +1,23 @@
+name: avg_small_payment_ticket_usd
+display_name: Average small payment
+summary: Average dollar size of a small payment.
+business_definition: Small payment dollar volume divided by the number of small payments.
+type: ratio
+unit: usd
+direction: neutral
+owner: Payments analytics
+source: marts.mart_payment_mix_daily
+time_column: activity_date
+grain: day
+numerator: sum(case when flow_category = 'p2p_small_ticket' then volume_usd else 0 end)
+denominator: sum(case when flow_category = 'p2p_small_ticket' then transfers else 0 end)
+dimensions: [token_symbol, protocol_era]
+does_not_answer: The typical payment. The mean is pulled up by transfers near $1,000; use ticket buckets for shape.
+caveats:
+  - All four tokens are valued at $1.00.
+tests:
+  - {type: not_null}
+  - {type: range, min: 50, max: 999.99}
+example_questions:
+  - Are small payments getting bigger or smaller?
+wbr: {order: 4, format: usd}

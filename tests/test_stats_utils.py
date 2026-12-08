@@ -53,3 +53,18 @@ def test_kaplan_meier_simple_case():
 def test_srm_detects_imbalance():
     assert su.srm_check(5000, 5000)["srm_detected"] is False
     assert su.srm_check(5000, 5600)["srm_detected"] is True
+
+
+def test_paired_sample_size_matches_statsmodels():
+    from statsmodels.stats.power import TTestPower
+
+    from analysis.stats_utils import sample_size_paired_means
+    n = sample_size_paired_means(sd_diff=2.0, mde=0.5)
+    exact = TTestPower().solve_power(effect_size=0.25, alpha=0.05, power=0.8)
+    assert abs(n - exact) <= 2
+
+
+def test_simulated_power_confirms_formula():
+    from analysis.stats_utils import sample_size_two_proportions, simulated_power_two_proportions
+    n = sample_size_two_proportions(0.08, 0.01)
+    assert abs(simulated_power_two_proportions(0.08, 0.01, n) - 0.80) < 0.03

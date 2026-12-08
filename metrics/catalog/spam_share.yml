@@ -1,0 +1,25 @@
+name: spam_share
+display_name: Spam share
+summary: Share of raw transfers that are address-poisoning spam. A data quality guardrail.
+business_definition: >
+  Transfers under $0.01 divided by all transfers including spam. Attackers send fake zero-value
+  transfers from look-alike addresses. Left in, they inflate small payment counts and new wallet counts.
+type: ratio
+unit: percent
+direction: lower_is_better
+owner: Data engineering
+source: marts.mart_payment_mix_daily
+time_column: activity_date
+grain: day
+numerator: sum(case when flow_category = 'dust_spam' then transfers else 0 end)
+denominator: sum(transfers)
+dimensions: [token_symbol, protocol_era]
+does_not_answer: How much money was lost to address poisoning.
+caveats:
+  - Alert threshold is 10% of raw transfers in a week.
+tests:
+  - {type: not_null}
+  - {type: range, min: 0, max: 0.5}
+example_questions:
+  - Is spam rising enough to distort payment metrics?
+wbr: {order: 8, format: percent, alert_above: 0.10}

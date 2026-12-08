@@ -1,0 +1,30 @@
+name: stablecoin_transfers
+display_name: Stablecoin transfers
+summary: How many real stablecoin transfers happened, with address-poisoning spam removed.
+business_definition: >
+  Count of USDC, USDT, DAI and PYUSD transfer events on Ethereum mainnet, excluding sub-cent
+  spam transfers. The basic volume number every other rate is read against.
+type: count
+unit: transfers
+direction: neutral
+owner: Payments analytics
+source: marts.mart_payment_mix_daily
+time_column: activity_date
+grain: day
+expression: sum(transfers)
+filters:
+  - flow_category <> 'dust_spam'
+dimensions: [token_symbol, flow_category, protocol_era]
+does_not_answer: >
+  How many people or businesses transacted. One transaction can hold several transfers and one
+  person can control many addresses.
+caveats:
+  - Mainnet only. Activity on layer 2 rollups is not in the source.
+tests:
+  - {type: not_null}
+  - {type: range, min: 50000, max: 2000000}
+  - {type: sum_of_parts, dimension: token_symbol}
+  - {type: sum_of_parts, dimension: flow_category}
+example_questions:
+  - How many stablecoin transfers happened last week, and how does that compare with the week before?
+wbr: {order: 1, format: count}
