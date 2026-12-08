@@ -28,16 +28,19 @@ FOOTER = ("Source: AWS Public Blockchain Data (Ethereum), every USDC, USDT, DAI 
           "github.com/Vedika1102/stablecoin-payments-intelligence")
 
 # Colours (kept identical on every dashboard)
-FLOW_COLOURS = {"P2P under $1,000": "#257de0", "P2P $1,000+": "#f47230", "Contract flows": "#00b894",
-                "Mint / burn": "#f2a600", "Dust / spam": "#e87ba4"}
-TOKEN_COLOURS = {"USDC": "#257de0", "USDT": "#00b894", "DAI": "#f2a600", "PYUSD": "#8e6bd8"}
+# Same palette as the case study: one strong blue for the thing that matters (payments), muted tones
+# for context, red only for problems (spam, a losing corridor, today's expensive run).
+FLOW_COLOURS = {"P2P under $1,000": "#2b6cb0", "P2P $1,000+": "#8fb3d9", "Contract flows": "#c9d3de",
+                "Mint / burn": "#e3c58a", "Dust / spam": "#d9534f"}
+TOKEN_COLOURS = {"USDC": "#2b6cb0", "USDT": "#2f9e8f", "DAI": "#e3a33b", "PYUSD": "#8a6fc7"}
 # Theme: one font, one ink colour, one accent, white cards on a light canvas
 FONT, FONT_BOLD = "Tableau Book", "Tableau Semibold"
-INK, INK_2, MUTED, GRIDC = "#1f2d3d", "#4a5568", "#8a94a6", "#e9edf2"
-ACCENT, ACCENT_2 = "#257de0", "#f47230"
-CANVAS, CARD, CARD_BORDER = "#f4f6f9", "#ffffff", "#dfe4ea"
-STATUS_COLOURS = {"Pass": "#2e9e5b", "Warn": "#f2a600", "Fail": "#d64545"}
-WIN_COLOURS = {"Stablecoin cheaper": "#257de0", "Low-cost provider cheaper": "#b8c2cc"}
+INK, INK_2, MUTED, GRIDC = "#1f3a5f", "#3d4852", "#8a94a6", "#e9edf2"
+NAVY, HEADER_SUB = "#1f3a5f", "#c9d6e3"
+ACCENT, ACCENT_2 = "#2b6cb0", "#d9534f"
+CANVAS, CARD, CARD_BORDER = "#eef2f7", "#ffffff", "#d5dde6"
+STATUS_COLOURS = {"Pass": "#2f855a", "Warn": "#e3a33b", "Fail": "#d9534f"}
+WIN_COLOURS = {"Stablecoin cheaper": "#2b6cb0", "Low-cost provider cheaper": "#d9534f"}
 PCT0, PCT1 = "p0%", "p0.0%"
 USD2 = 'c"$"#,##0.00;-"$"#,##0.00'
 USD0 = 'c"$"#,##0;-"$"#,##0'
@@ -695,9 +698,10 @@ def dashboard(root_db, name, question, build):
     zones = sub(db, "zones")
     top = sub(zones, "zone", h=100000, id=2, w=100000, x=0, y=0)
     top.set("type-v2", "layout-basic")
-    text_zone(top, 20, 10, 1160, 34, [(name.split(" ", 1)[1], "20", True, INK)])
-    text_zone(top, 20, 44, 1160, 24, [("Question: " + question, "12", False, INK_2)])
-    blank(top, 24, 70, 60, 3, ACCENT)
+    blank(top, 0, 0, W, 72, NAVY)                      # navy header band, as in the case study
+    text_zone(top, 20, 8, 1160, 34, [(name.split(" ", 1)[1], "20", True, "#ffffff")])
+    text_zone(top, 20, 42, 1160, 24, [("Question: " + question, "12", False, HEADER_SUB)])
+    blank(top, 0, 72, W, 3, ACCENT)
     build(top)
     text_zone(top, 20, 770, 1160, 26, [(FOOTER, "8", False, MUTED)])
     return db
@@ -716,12 +720,12 @@ def build_dashboards(root):
             kpi(t, s, label, 20 + i * 193, 80)
         sheet_zone(t, "Payment share trend", 20, 200, 1160, 360)
         text_zone(t, 20, 575, 1160, 180, [
-            ("What this means: ", "12", True, "#1f2d3d"),
+            ("What this means: ", "12", True, INK),
             ("Stablecoin payments on Ethereum are real and steady, about 3 in 10 transfers, but they are a "
              "rounding error in value (0.07% of dollars moved). The share falls when network fees spike "
              "(late 2023, March 2024) and recovers when fees fall. 71% of new wallets 'activate', but most of "
              "them are pass-through addresses, which is why month-3 retention is low. See the Lifecycle "
-             "dashboard before setting an activation target.", "12", False, "#1f2d3d")])
+             "dashboard before setting an activation target.", "12", False, INK)])
 
     def d2(t):
         sheet_zone(t, "Transfers vs value", 20, 80, 1160, 230)
@@ -732,28 +736,28 @@ def build_dashboards(root):
         sheet_zone(t, "Daily fee", 20, 80, 1160, 250)
         sheet_zone(t, "Fee vs small share", 20, 340, 760, 420)
         text_zone(t, 800, 350, 380, 400, [
-            ("Elasticity of small payments to fees: -0.149\n", "14", True, "#1f2d3d"),
+            ("Elasticity of small payments to fees: -0.149\n", "14", True, INK),
             ("95% CI -0.163 to -0.135. A 10% higher fee goes with about 1.5% fewer small transfers in that "
-             "hour, holding hour-of-week and month fixed (HAC errors).\n\n", "11", False, "#1f2d3d"),
-            ("Relative to large transfers: -0.241\n", "14", True, "#1f2d3d"),
+             "hour, holding hour-of-week and month fixed (HAC errors).\n\n", "11", False, INK),
+            ("Relative to large transfers: -0.241\n", "14", True, INK),
             ("Large tickets barely react. The under-$1,000 share of P2P falls from 62% in the cheapest hours "
-             "to 47% in the most expensive decile.\n\n", "11", False, "#1f2d3d"),
-            ("Decision: ", "11", True, "#1f2d3d"),
+             "to 47% in the most expensive decile.\n\n", "11", False, INK),
+            ("Decision: ", "11", True, INK),
             ("route payouts under $1,000 to the cheapest rail, and send them at 05:00 UTC "
-             "instead of 15:00 UTC. Use the Payout planner to size the saving.", "11", False, "#1f2d3d")])
+             "instead of 15:00 UTC. Use the Payout planner to size the saving.", "11", False, INK)])
 
     def d4(t):
         sheet_zone(t, "Dencun small vs large", 20, 80, 760, 680)
         text_zone(t, 800, 90, 380, 660, [
-            ("Result: inconclusive, and we say so\n\n", "14", True, "#1f2d3d"),
+            ("Result: inconclusive, and we say so\n\n", "14", True, INK),
             ("Dencun (13 Mar 2024) cut rollup costs on a known date, a natural experiment. Small tickets are "
-             "the treated group, large tickets ($10,000+) the control.\n\n", "11", False, "#1f2d3d"),
+             "the treated group, large tickets ($10,000+) the control.\n\n", "11", False, INK),
             ("Difference-in-differences: p = 0.09. Pre-period event-study coefficients drift up to 0.56 log "
              "points, and a placebo date (13 Dec 2023) shows a similar effect. Early March 2024 was a market "
              "surge that moved large tickets, so the two groups were not on parallel paths.\n\n",
-             "11", False, "#1f2d3d"),
-            ("Decision: ", "11", True, "#1f2d3d"),
-            ("do not plan on a Dencun effect. Rely on the fee elasticity instead.", "11", False, "#1f2d3d")])
+             "11", False, INK),
+            ("Decision: ", "11", True, INK),
+            ("do not plan on a Dencun effect. Rely on the fee elasticity instead.", "11", False, INK)])
 
     def d5(t):
         sheet_zone(t, "Cohort heatmap", 20, 80, 700, 680)
@@ -763,17 +767,17 @@ def build_dashboards(root):
     def d6(t):
         sheet_zone(t, "DQ checks", 20, 80, 760, 680)
         text_zone(t, 800, 90, 380, 660, [
-            ("717 automated checks, all passing\n\n", "14", True, "#1f2d3d"),
+            ("717 automated checks, all passing\n\n", "14", True, INK),
             ("Every layer is checked on every run: row counts, null keys, hash and address formats, "
              "foreign keys to blocks, ETH/USD plausibility, and gold-to-silver reconciliation (exact on "
-             "row count). 63 dbt models and tests pass in the warehouse.\n\n", "11", False, "#1f2d3d"),
-            ("Biggest catch: ", "11", True, "#1f2d3d"),
+             "row count). 63 dbt models and tests pass in the warehouse.\n\n", "11", False, INK),
+            ("Biggest catch: ", "11", True, INK),
             ("11.9M address-poisoning spam transfers (5.5% of all), excluded from every payment metric. "
              "Left in, they would have made small payments look far bigger than they are.\n\n",
-             "11", False, "#1f2d3d"),
-            ("Lake to warehouse: ", "11", True, "#1f2d3d"),
+             "11", False, INK),
+            ("Lake to warehouse: ", "11", True, INK),
             ("Redshift reconciles to the S3 lake exactly on row count and a business measure.",
-             "11", False, "#1f2d3d")])
+             "11", False, INK)])
 
     def d7(t):
         param_zone(t, "p_recipients", 20, 80, 280, 60)
@@ -786,8 +790,8 @@ def build_dashboards(root):
 
     def d8(t):
         sheet_zone(t, "WBR scorecard", 20, 80, 700, 330)
-        text_zone(t, 735, 80, 445, 330, [("Callouts\n", "14", True, "#1f2d3d")] + [
-            (f"{i}. {c}\n", "10", False, "#1f2d3d") for i, c in enumerate(wbr_callouts(), 1)])
+        text_zone(t, 735, 80, 445, 330, [("Callouts\n", "14", True, INK)] + [
+            (f"{i}. {c}\n", "10", False, INK) for i, c in enumerate(wbr_callouts(), 1)])
         sheet_zone(t, "WBR trends", 20, 420, 1160, 340)
 
     def d9(t):
