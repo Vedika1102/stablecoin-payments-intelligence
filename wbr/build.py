@@ -262,7 +262,14 @@ def export_history(series: pd.DataFrame, metrics: dict) -> None:
     idx = list(series.index)
     for week in idx[HISTORY_WEEKS + 1:]:
         frames.append(scorecard(series, metrics, week))
-    pd.concat(frames).drop(columns=["order"]).to_csv(EXTRACT, index=False)
+    out = pd.concat(frames)
+    # display columns so the Tableau scorecard shows the same formatting as the markdown WBR
+    out["metric_label"] = out["order"].astype(str) + " " + out["display_name"]
+    out["this_week"] = [fmt_value(u, v) for u, v in zip(out.unit, out.value)]
+    for col in ["wow", "vs_t4w", "yoy"]:
+        out[f"{col}_fmt"] = [fmt_delta(u, v) for u, v in zip(out.unit, out[col])]
+    out["flag_label"] = np.where(out.alert, "alert", np.where(out.flag, "unusual", ""))
+    out.drop(columns=["order"]).to_csv(EXTRACT, index=False)
 
 
 def main(argv=None) -> int:

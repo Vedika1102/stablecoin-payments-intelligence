@@ -12,6 +12,7 @@ In a company setup the same sheets would point at the Redshift `marts` schema in
 from __future__ import annotations
 
 import csv
+import re
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -55,13 +56,29 @@ TYPES = {
     "segment_mix_monthly": {"activity_month": "date", "wallets": "integer", "transfers_sent": "real",
                             "volume_sent_usd": "real", "small_ticket_sent": "real", "usdc_primary_wallets": "real"},
     "dq_summary": {"observed": "real", "run_ts": "datetime"},
+    "wbr_weekly": {"week_start": "date", "value": "real", "prior_week": "real", "wow": "real", "vs_t4w": "real",
+                   "yoy": "real", "z": "real"},
+    "corridor_costs": {"quotes": "integer", "payout_share": "real", "bank_pct_200": "real", "mto_pct_200": "real",
+                       "low_cost_pct_200": "real", "bank_quotes": "integer", "bank_usd": "real", "mto_usd": "real",
+                       "low_cost_usd": "real", "stablecoin_usd": "real", "breakeven_off_ramp_vs_bank": "real",
+                       "breakeven_off_ramp_vs_low_cost": "real", "annual_saving_vs_bank": "real",
+                       "annual_saving_vs_mto": "real", "annual_saving_vs_low_cost": "real"},
+    "fee_timing_backtest": {"day": "date", "fixed": "real", "as_approved": "real", "timed": "real", "oracle": "real",
+                            "timed_hour": "integer", "cheapest_hour": "integer"},
 }
 CAPTIONS = {
     "payment_mix_daily": "Payment mix (daily)", "network_daily": "Network fees (daily)",
     "fee_hourly_panel": "Fees and payments (hourly)", "activation_funnel": "Activation funnel",
     "cohort_retention": "Cohort retention", "segment_mix_monthly": "Wallet segments (monthly)",
-    "dq_summary": "Data quality checks",
+    "dq_summary": "Data quality checks", "wbr_weekly": "Weekly business review",
+    "corridor_costs": "Corridor costs (World Bank)", "fee_timing_backtest": "Fee timing backtest",
 }
+
+# Client planning assumptions (config/client_profile.yml) used by the business case calculations
+_PROFILE = (HERE.parent / "config" / "client_profile.yml").read_text()
+TICKET = float(re.search(r"^median_payout_usd:\s*([\d.]+)", _PROFILE, re.M).group(1))
+MONTHLY = float(re.search(r"^monthly_payouts:\s*([\d.]+)", _PROFILE, re.M).group(1))
+BASE_OFF = float(re.search(r"^\s+off_ramp_pct:\s*([\d.]+)", _PROFILE, re.M).group(1))
 REMOTE = {"string": "129", "integer": "20", "real": "5", "date": "133", "datetime": "135", "boolean": "11"}
 
 
@@ -159,12 +176,48 @@ CALCS = [
      'IF [passed] = "True" THEN "Pass" ELSEIF [severity] = "warn" THEN "Warn" ELSE "Fail" END',
      "string", "dimension", None),
     ("dq_summary", "c_checks", "Checks", "COUNT([check_name])", "integer", "measure", "#,##0"),
+    # weekly business review
+    ("wbr_weekly", "c_latest_week", "Latest week", "[week_start] = {FIXED : MAX([week_start])}",
+     "boolean", "dimension", None),
+    ("wbr_weekly", "c_last13", "Last 13 weeks", "[week_start] > DATEADD('week', -13, {FIXED : MAX([week_start])})",
+     "boolean", "dimension", None),
+    ("wbr_weekly", "c_index13", "Index (13-week average = 1)",
+     "SUM([value]) / MIN({FIXED [metric] : AVG(IF [week_start] > DATEADD('week', -13, {FIXED : MAX([week_start])}) "
+     "THEN [value] END)})", "real", "measure", "#,##0.00"),
+    ("wbr_weekly", "c_move", "Move this week",
+     'IF [alert] = "True" THEN "Alert" ELSEIF [flag] = "True" THEN "Unusual" ELSE "Normal" END',
+     "string", "dimension", None),
+    # payout business case
+    ("corridor_costs", "c_stable_cost", "Stablecoin cost per payout",
+     f"AVG([stablecoin_usd]) + ({P}.[p_offramp] - {BASE_OFF}) / 100 * {TICKET}", "real", "measure", USD2),
+    ("corridor_costs", "c_low_cost", "Low-cost provider per payout", "AVG([low_cost_usd])", "real", "measure", USD2),
+    ("corridor_costs", "c_bank_cost", "Bank wire per payout", "AVG([bank_usd])", "real", "measure", USD2),
+    ("corridor_costs", "c_saving_low", "Yearly saving vs low-cost provider",
+     f"SUM(([low_cost_usd] - [stablecoin_usd] - ({P}.[p_offramp] - {BASE_OFF}) / 100 * {TICKET}) * {MONTHLY:.0f} * 12 "
+     f"* [payout_share])",
+     "real", "measure", USD0),
+    ("corridor_costs", "c_saving_bank", "Yearly saving vs bank wire (corridors with bank quotes)",
+     f"SUM(IF NOT ISNULL([bank_usd]) THEN ([bank_usd] - [stablecoin_usd] - ({P}.[p_offramp] - {BASE_OFF}) / 100 * "
+     f"{TICKET}) * {MONTHLY:.0f} * 12 * [payout_share] END)", "real", "measure", USD0),
+    ("corridor_costs", "c_wins", "Cheaper rail",
+     f'IF [breakeven_off_ramp_vs_low_cost] > {P}.[p_offramp] THEN "Stablecoin cheaper" '
+     'ELSE "Low-cost provider cheaper" END', "string", "dimension", None),
+    ("corridor_costs", "c_n_wins", "Corridors where stablecoin wins",
+     f"SUM(IF [breakeven_off_ramp_vs_low_cost] > {P}.[p_offramp] THEN 1 ELSE 0 END)", "integer", "measure", "#,##0"),
+    ("corridor_costs", "c_breakeven", "Break-even off-ramp (%)", "AVG([breakeven_off_ramp_vs_low_cost])",
+     "real", "measure", '#,##0.0"%"'),
+    ("fee_timing_backtest", "c_fixed", "Fee per payout: 15:00 UTC run", "AVG([fixed])", "real", "measure", USD2),
+    ("fee_timing_backtest", "c_timed", "Fee per payout: forecast cheapest hour", "AVG([timed])", "real", "measure",
+     USD2),
+    ("fee_timing_backtest", "c_timing_cut", "Fee cut from timing", "1 - SUM([timed]) / SUM([fixed])",
+     "real", "measure", PCT0),
 ]
 CALC_BY_ID = {c[1]: c for c in CALCS}
 
 PARAMS = [  # id, caption, datatype, value, min, max, step, format
     ("p_recipients", "Recipients paid per month", "integer", 50000, 1000, 1000000, 1000, "#,##0"),
     ("p_payout", "Average payout ($)", "real", 200, 10, 5000, 10, USD0),
+    ("p_offramp", "Off-ramp cost (% of payout)", "real", BASE_OFF, 0, 5, 0.1, '#,##0.0"%"'),
 ]
 
 
@@ -453,6 +506,43 @@ def build_sheets(root):
           color=R(fh, "usr", "c_fee_med", "qk"), text=R(fh, "usr", "c_fee_med", "qk"),
           filters=[(R(fh, "none", "c_last12", "nk"), "member", "true")],
           title="Median fee per transfer by day and hour (UTC, last 12 months): lighter is cheaper")
+    # D8 weekly business review
+    wb = "wbr_weekly"
+    latest = (R(wb, "none", "c_latest_week", "nk"), "member", "true")
+    sheet(wss, "WBR scorecard", wb, mark="Text",
+          rows=[R(wb, "none", "metric_label", "nk"), R(wb, "none", "this_week", "nk"), R(wb, "none", "wow_fmt", "nk"),
+                R(wb, "none", "vs_t4w_fmt", "nk"), R(wb, "none", "yoy_fmt", "nk")],
+          text=R(wb, "none", "flag_label", "nk"), filters=[latest],
+          title="Scorecard, latest week: this week, week over week, vs trailing 4 weeks, year over year, flag")
+    sheet(wss, "WBR trends", wb, mark="Line",
+          rows=[R(wb, "none", "metric_label", "nk"), R(wb, "usr", "c_index13", "qk")],
+          cols=[R(wb, "tdy", "week_start", "qk")],
+          filters=[(R(wb, "none", "c_last13", "nk"), "member", "true")],
+          title="Last 13 weeks, each metric indexed to its own 13-week average (1.0 = normal)")
+    # D9 payout business case
+    cc, ft = "corridor_costs", "fee_timing_backtest"
+    sheet(wss, "Cost per payout by corridor", cc, mark="Bar", params=("p_offramp",),
+          rows=[R(cc, "none", "corridor", "nk")],
+          cols=[R(cc, "usr", "c_bank_cost", "qk"), R(cc, "usr", "c_low_cost", "qk"), R(cc, "usr", "c_stable_cost", "qk")],
+          color=R(cc, "none", "c_wins", "nk"),
+          title="Cost of one payout: bank wire, low-cost provider, stablecoin (blank bank = too few quotes)")
+    sheet(wss, "Saving by corridor", cc, mark="Bar", params=("p_offramp",),
+          rows=[R(cc, "none", "corridor", "nk")], cols=[R(cc, "usr", "c_saving_low", "qk")],
+          color=R(cc, "none", "c_wins", "nk"),
+          title="Yearly saving vs the low-cost provider, by corridor, at the chosen off-ramp")
+    sheet(wss, "Break-even off-ramp", cc, mark="Bar",
+          rows=[R(cc, "none", "corridor", "nk")], cols=[R(cc, "usr", "c_breakeven", "qk")],
+          title="Highest off-ramp a payout partner can charge before stablecoins stop paying off")
+    sheet(wss, "KPI Saving low", cc, mark="Text", params=("p_offramp",), text=R(cc, "usr", "c_saving_low", "qk"),
+          title="")
+    sheet(wss, "KPI Saving bank", cc, mark="Text", params=("p_offramp",), text=R(cc, "usr", "c_saving_bank", "qk"),
+          title="")
+    sheet(wss, "KPI Corridors won", cc, mark="Text", params=("p_offramp",), text=R(cc, "usr", "c_n_wins", "qk"),
+          title="")
+    sheet(wss, "Fee timing monthly", ft, mark="Line",
+          rows=[R(ft, "usr", "c_fixed", "qk"), R(ft, "usr", "c_timed", "qk")], cols=[R(ft, "tmn", "day", "qk")],
+          title="Sending at the forecast cheapest hour halves the network fee (monthly average per payout)")
+    sheet(wss, "KPI Timing cut", ft, mark="Text", text=R(ft, "usr", "c_timing_cut", "qk"), title="")
     sheet(wss, "Monthly fee bill", fh, mark="Bar", params=("p_recipients",),
           rows=[R(fh, "usr", "c_bill_any", "qk"), R(fh, "usr", "c_bill_cheap", "qk")],
           cols=[R(fh, "tmn", "hour_ts", "ok")],
@@ -565,8 +655,8 @@ def build_dashboards(root):
             ("Large tickets barely react. The under-$1K share of P2P falls from 62% in the cheapest hours "
              "to 47% in the most expensive decile.\n\n", "11", False, "#1f2d3d"),
             ("Decision: ", "11", True, "#1f2d3d"),
-            ("route payouts under $1K to the cheapest rail, and batch or delay them when fees are in the "
-             "top two deciles. Use the Payout planner to size the saving.", "11", False, "#1f2d3d")])
+            ("route payouts under $1K to the cheapest rail, and send them in the forecast cheapest hour "
+             "instead of 15:00 UTC. Use the Payout planner to size the saving.", "11", False, "#1f2d3d")])
 
     def d4(t):
         sheet_zone(t, "Dencun small vs large", 20, 80, 760, 680)
@@ -610,6 +700,29 @@ def build_dashboards(root):
         sheet_zone(t, "Monthly fee bill", 20, 215, 560, 545)
         sheet_zone(t, "Cheapest hours heatmap", 590, 215, 590, 545)
 
+    def d8(t):
+        sheet_zone(t, "WBR scorecard", 20, 80, 700, 330)
+        text_zone(t, 735, 80, 445, 330, [("Callouts\n", "14", True, "#1f2d3d")] + [
+            (f"{i}. {c}\n", "10", False, "#1f2d3d") for i, c in enumerate(wbr_callouts(), 1)])
+        sheet_zone(t, "WBR trends", 20, 420, 1160, 340)
+
+    def d9(t):
+        param_zone(t, "p_offramp", 20, 80, 280, 60)
+        kpi(t, "KPI Saving low", "yearly saving vs low-cost providers, all 10 corridors", 310, 80, 215)
+        kpi(t, "KPI Corridors won", "of 10 corridors where stablecoin is cheaper", 535, 80, 215)
+        kpi(t, "KPI Saving bank", "yearly saving vs bank wires (4 corridors with bank quotes)", 760, 80, 215)
+        kpi(t, "KPI Timing cut", "network fee cut by sending at the forecast cheapest hour", 985, 80, 195)
+        text_zone(t, 20, 145, 280, 45, [("Move the slider: what a local payout partner charges to convert "
+                                         "stablecoins to local currency.", "9", False, "#666666")])
+        sheet_zone(t, "Cost per payout by corridor", 20, 200, 700, 300)
+        sheet_zone(t, "Saving by corridor", 730, 200, 450, 300)
+        sheet_zone(t, "Break-even off-ramp", 20, 510, 450, 250)
+        sheet_zone(t, "Fee timing monthly", 480, 510, 700, 250)
+        text_zone(t, 20, 752, 1160, 18, [(
+            f"Benchmarks: World Bank Remittance Prices Worldwide (CC BY 4.0), US to bank account, Q3 2024 to Q3 2025. "
+            f"Planning assumptions: {MONTHLY:,.0f} payouts a month, ${TICKET:,.0f} median payout, corridor mix in "
+            f"config/client_profile.yml.", "8", False, "#8a94a6")])
+
     for name, q, fn in [
         ("1 Executive overview", "is stablecoin payment usage real, and is it growing?", d1),
         ("2 What stablecoins are used for", "how much is real payments, and how much is trading and treasury?", d2),
@@ -618,8 +731,17 @@ def build_dashboards(root):
         ("5 Wallet lifecycle", "do new users stick, and which ones are worth acquiring?", d5),
         ("6 Data quality", "can we trust these numbers?", d6),
         ("7 Payout planner", "what will network fees cost our payouts, and how much does timing save?", d7),
+        ("8 Weekly business review", "what changed this week, is it unusual, and what drove it?", d8),
+        ("9 Payout business case", "what would stablecoin payouts save against wires and low-cost providers?", d9),
     ]:
         dashboard(dbs, name, q, fn)
+
+
+def wbr_callouts() -> list[str]:
+    """Callouts from the latest WBR, as plain text."""
+    md = (HERE.parent / "reports" / "wbr" / "latest.md").read_text()
+    block = md.split("## Callouts", 1)[1].split("## Scorecard", 1)[0]
+    return [re.sub(r"^\d+\.\s*", "", ln).replace("**", "") for ln in block.strip().splitlines() if ln.strip()]
 
 
 def windows(root, sheet_names, dashboard_names):

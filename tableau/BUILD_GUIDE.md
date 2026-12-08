@@ -62,6 +62,8 @@ identical columns, so it's a data source swap.
 
 ## 2. Dashboards (1200 x 800, one story per dashboard)
 
+`python tableau/build_workbook.py` generates all of these into the .twbx; the notes below describe them.
+
 **D1. Executive overview**
 * KPI tiles (big number + small sparkline): total transfers, volume ($B), payment-like share, median
   transfer fee ($), new wallets, 7-day activation, month-3 retention.
@@ -99,7 +101,7 @@ identical columns, so it's a data source swap.
 * Table: dataset, check, status (icon + color: pass green, warn amber, fail red, with the word
   too), observed, threshold, partition. This shows reviewers the pipeline is trustworthy.
 
-**D7. Weekly business review** (`wbr_weekly.csv`)
+**D8. Weekly business review** (`wbr_weekly.csv`)
 * Parameter `Week` (list of `week_start` values, default the latest). Filter every sheet to it.
 * KPI table: one row per `display_name` (sort by catalog order), columns this week, prior week, WoW,
   vs T4W, YoY. Format percent metrics' deltas as pp. Color the WoW cell only when `flag` is true
@@ -107,7 +109,7 @@ identical columns, so it's a data source swap.
 * Small multiples: `value` by `week_start` for the last 13 weeks, one panel per metric.
 * Text box: paste the callouts from `reports/wbr/latest.md`. In production these come from the WBR job.
 
-**D8. Payout business case** (`corridor_costs.csv`, `fee_timing_backtest.csv`)
+**D9. Payout business case** (`corridor_costs.csv`, `fee_timing_backtest.csv`)
 * Grouped bars by corridor: `bank_usd`, `low_cost_usd`, `stablecoin_usd` (one $250 payout). Sort by
   `low_cost_usd`. Bank is blank where there are too few bank quotes; say so in the caption.
 * Parameter `Off-ramp %` (0.5 to 3.0). Calculated field
