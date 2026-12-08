@@ -31,6 +31,13 @@ FOOTER = ("Source: AWS Public Blockchain Data (Ethereum), every USDC, USDT, DAI 
 FLOW_COLOURS = {"P2P under $1K": "#257de0", "P2P $1K+": "#f47230", "Contract flows": "#00b894",
                 "Mint / burn": "#f2a600", "Dust / spam": "#e87ba4"}
 TOKEN_COLOURS = {"USDC": "#257de0", "USDT": "#00b894", "DAI": "#f2a600", "PYUSD": "#8e6bd8"}
+# Theme: one font, one ink colour, one accent, white cards on a light canvas
+FONT, FONT_BOLD = "Tableau Book", "Tableau Semibold"
+INK, INK_2, MUTED, GRIDC = "#1f2d3d", "#4a5568", "#8a94a6", "#e9edf2"
+ACCENT, ACCENT_2 = "#257de0", "#f47230"
+CANVAS, CARD, CARD_BORDER = "#f4f6f9", "#ffffff", "#dfe4ea"
+STATUS_COLOURS = {"Pass": "#2e9e5b", "Warn": "#f2a600", "Fail": "#d64545"}
+WIN_COLOURS = {"Stablecoin cheaper": "#257de0", "Low-cost provider cheaper": "#b8c2cc"}
 PCT0, PCT1 = "p0%", "p0.0%"
 USD2 = 'c"$"#,##0.00;-"$"#,##0.00'
 USD0 = 'c"$"#,##0;-"$"#,##0'
@@ -287,8 +294,12 @@ def datasources(root):
         for c in CALCS:
             if c[0] == name:
                 calc_column(ds, c)
-        if name == "payment_mix_daily":
-            _colour_map(ds, "Calculation_c_flow_label", FLOW_COLOURS)
+        maps = {"payment_mix_daily": ("Calculation_c_flow_label", FLOW_COLOURS),
+                "dq_summary": ("Calculation_c_status", STATUS_COLOURS),
+                "corridor_costs": ("Calculation_c_wins", WIN_COLOURS),
+                "activation_funnel": ("primary_token", TOKEN_COLOURS)}
+        if name in maps:
+            _colour_map(ds, *maps[name])
 
 
 def _colour_map(ds, field, mapping):
@@ -324,13 +335,15 @@ class Ref:
 
 
 def sheet(root_ws, name, ds, *, rows=(), cols=(), mark="Automatic", color=None, text=None, size=None,
-          detail=(), filters=(), title=None, palette=None, params=(), refline=None, fit="entire", fmt_rules=()):
+          detail=(), filters=(), title=None, palette=None, params=(), refline=None, fit="entire", fmt_rules=(),
+          kpi_fmt=False, mark_color=ACCENT):
+    kpi_fmt = kpi_fmt or (name.startswith("KPI ") and mark == "Text")
     ws = sub(root_ws, "worksheet", name=name)
     if title is not None:
         lo = sub(ws, "layout-options")
         t = sub(lo, "title")
         ft = sub(t, "formatted-text")
-        sub(ft, "run", bold="true", fontsize="13").text = title
+        sub(ft, "run", bold="true", fontcolor=INK, fontname=FONT_BOLD, fontsize="12").text = title
     table = sub(ws, "table")
     view = sub(table, "view")
     dsl = sub(view, "datasources")
@@ -389,6 +402,7 @@ def sheet(root_ws, name, ds, *, rows=(), cols=(), mark="Automatic", color=None, 
     sub(view, "aggregation", value="true")
 
     style = sub(table, "style")
+    theme(style, palette, color)
     for el, attr, field, value in fmt_rules:
         rule = sub(style, "style-rule", element=el)
         sub(rule, "format", attr=attr, field=str(field), value=value)
@@ -397,6 +411,7 @@ def sheet(root_ws, name, ds, *, rows=(), cols=(), mark="Automatic", color=None, 
     pv = sub(pane, "view")
     sub(pv, "breakdown", value="auto")
     sub(pane, "mark", class_=mark)
+    pane_style = (mark, kpi_fmt, mark_color, color)
     if refline is not None:
         ref_ax, value, label = refline
         rl = sub(pane, "reference-line", axis_column=str(ref_ax), enable_instant_analytics="true",
@@ -412,9 +427,42 @@ def sheet(root_ws, name, ds, *, rows=(), cols=(), mark="Automatic", color=None, 
         sub(enc, "text", column=str(text))
     for d in detail:
         sub(enc, "lod", column=str(d))
+    mark_, kpi_, mcol, col_enc = pane_style
+    if kpi_ and text is not None:
+        cl = sub(pane, "customized-label")
+        ft = sub(cl, "formatted-text")
+        sub(ft, "run", bold="true", fontcolor=INK, fontname=FONT_BOLD, fontsize="26").text = f"<{text}>"
+    fmts = []
+    if col_enc is None and mark_ not in ("Text", "Square"):
+        fmts.append(("mark-color", mcol))
+    if kpi_:
+        fmts.append(("mark-labels-show", "true"))
+    if fmts:
+        pr = sub(sub(pane, "style"), "style-rule", element="mark")
+        for attr, value in fmts:
+            sub(pr, "format", attr=attr, value=value)
     sub(table, "rows").text = shelf(rows)
     sub(table, "cols").text = shelf(cols)
     return ws
+
+
+def theme(style, palette, color):
+    """Worksheet-level look: font and ink, no vertical gridlines, faint horizontal ones, sequential palette."""
+    r = sub(style, "style-rule", element="worksheet")
+    sub(r, "format", attr="font-family", value=FONT)
+    sub(r, "format", attr="color", value=INK_2)
+    r = sub(style, "style-rule", element="gridline")
+    sub(r, "format", attr="line-visibility", scope="cols", value="off")
+    sub(r, "format", attr="stroke-color", scope="rows", value=GRIDC)
+    r = sub(style, "style-rule", element="axis")
+    sub(r, "format", attr="font-size", value="9")
+    sub(r, "format", attr="color", value=MUTED)
+    r = sub(style, "style-rule", element="header")
+    sub(r, "format", attr="font-size", value="10")
+    sub(r, "format", attr="color", value=INK)
+    if palette and color is not None:
+        r = sub(style, "style-rule", element="mark")
+        sub(r, "encoding", attr="color", field=str(color), palette=palette, type="interpolated")
 
 
 def shelf(refs):
@@ -485,7 +533,7 @@ def build_sheets(root):
     # D5 lifecycle
     sheet(wss, "Cohort heatmap", cr, mark="Square",
           rows=[R(cr, "tmn", "cohort_month", "ok")], cols=[R(cr, "none", "months_since_start", "ok")],
-          color=R(cr, "usr", "c_retention", "qk"), text=R(cr, "usr", "c_retention", "qk"),
+          color=R(cr, "usr", "c_retention", "qk"), text=R(cr, "usr", "c_retention", "qk"), palette="blue_10_0",
           title="Share of each monthly cohort still active N months later")
     sheet(wss, "Retention by first receipt", af, mark="Bar",
           rows=[R(af, "none", "c_band", "nk")], cols=[R(af, "usr", "c_ret_m3", "qk")],
@@ -503,7 +551,7 @@ def build_sheets(root):
     # D7 payout planner
     sheet(wss, "Cheapest hours heatmap", fh, mark="Square",
           rows=[R(fh, "none", "c_weekday", "nk")], cols=[R(fh, "none", "hour_of_day", "ok")],
-          color=R(fh, "usr", "c_fee_med", "qk"), text=R(fh, "usr", "c_fee_med", "qk"),
+          color=R(fh, "usr", "c_fee_med", "qk"), text=R(fh, "usr", "c_fee_med", "qk"), palette="orange_10_0",
           filters=[(R(fh, "none", "c_last12", "nk"), "member", "true")],
           title="Median fee per transfer by day and hour (UTC, last 12 months): lighter is cheaper")
     # D8 weekly business review
@@ -579,17 +627,31 @@ def text_zone(parent, x, y, w, h, runs):
     z.attrib["type-v2"] = z.attrib.pop("type_v2", "text")
     ft = sub(z, "formatted-text")
     for txt, size, bold, colour in runs:
-        r = sub(ft, "run", fontcolor=colour, fontsize=size)
+        r = sub(ft, "run", fontcolor=colour, fontname=FONT_BOLD if bold else FONT, fontsize=size)
         if bold:
             r.set("bold", "true")
         r.text = txt.replace("\n", "\u00c6\n")
+    if h >= 150:  # narrative blocks sit on a card like the charts
+        card(z)
     return z
 
 
-def sheet_zone(parent, name, x, y, w, h, show_title=True):
+def card(z, border=True):
+    zs = sub(z, "zone-style")
+    if border:
+        sub(zs, "format", attr="border-color", value=CARD_BORDER)
+        sub(zs, "format", attr="border-style", value="solid")
+        sub(zs, "format", attr="border-width", value="1")
+    sub(zs, "format", attr="margin", value="4")
+    sub(zs, "format", attr="padding", value="6")
+    sub(zs, "format", attr="background-color", value=CARD)
+
+
+def sheet_zone(parent, name, x, y, w, h, show_title=True, border=True):
     z = sub(parent, "zone", floating="true", id=zid(), name=name, **px(x, y, w, h))
     if not show_title:
         z.set("show-title", "false")
+    card(z, border)
     return z
 
 
@@ -599,23 +661,41 @@ def param_zone(parent, pid, x, y, w, h):
     return z
 
 
+def blank(parent, x, y, w, h, colour, border=False):
+    z = sub(parent, "zone", floating="true", id=zid(), **px(x, y, w, h))
+    z.set("type-v2", "empty")
+    zs = sub(z, "zone-style")
+    if border:
+        sub(zs, "format", attr="border-color", value=CARD_BORDER)
+        sub(zs, "format", attr="border-style", value="solid")
+        sub(zs, "format", attr="border-width", value="1")
+    sub(zs, "format", attr="background-color", value=colour)
+    return z
+
+
 def kpi(parent, sheet_name, label, x, y, w=180, h=100):
-    sheet_zone(parent, sheet_name, x, y + 8, w, 55, show_title=False)
-    text_zone(parent, x, y + 62, w, 36, [(label, "10", False, "#666666")])
+    """KPI tile: white card with an accent bar, big number, short label underneath."""
+    blank(parent, x + 4, y + 4, w - 8, h - 6, CARD, border=True)
+    blank(parent, x + 4, y + 4, w - 8, 4, ACCENT)
+    sheet_zone(parent, sheet_name, x + 8, y + 12, w - 16, 50, show_title=False, border=False)
+    text_zone(parent, x + 10, y + 62, w - 20, 34, [(label, "9", False, INK_2)])
 
 
 def dashboard(root_db, name, question, build):
     _zid[0] = 10
     db = sub(root_db, "dashboard", name=name)
-    sub(db, "style")
+    dst = sub(db, "style")
+    r = sub(dst, "style-rule", element="table")
+    sub(r, "format", attr="background-color", value=CANVAS)
     sub(db, "size", maxheight=H, maxwidth=W, minheight=H, minwidth=W, sizing_mode="fixed")
     zones = sub(db, "zones")
     top = sub(zones, "zone", h=100000, id=2, w=100000, x=0, y=0)
     top.set("type-v2", "layout-basic")
-    text_zone(top, 20, 10, 1160, 34, [(name.split(" ", 1)[1], "20", True, "#1f2d3d")])
-    text_zone(top, 20, 44, 1160, 26, [("Question: " + question, "12", False, "#4a5568")])
+    text_zone(top, 20, 10, 1160, 34, [(name.split(" ", 1)[1], "20", True, INK)])
+    text_zone(top, 20, 44, 1160, 24, [("Question: " + question, "12", False, INK_2)])
+    blank(top, 24, 70, 60, 3, ACCENT)
     build(top)
-    text_zone(top, 20, 770, 1160, 26, [(FOOTER, "8", False, "#8a94a6")])
+    text_zone(top, 20, 770, 1160, 26, [(FOOTER, "8", False, MUTED)])
     return db
 
 
