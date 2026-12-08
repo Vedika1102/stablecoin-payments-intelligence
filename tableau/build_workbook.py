@@ -40,6 +40,7 @@ NAVY, HEADER_SUB = "#1f3a5f", "#c9d6e3"
 ACCENT, ACCENT_2 = "#2b6cb0", "#d9534f"
 CANVAS, CARD, CARD_BORDER = "#eef2f7", "#ffffff", "#d5dde6"
 STATUS_COLOURS = {"Pass": "#2f855a", "Warn": "#e3a33b", "Fail": "#d9534f"}
+RUN_COLOURS = {"15:00 UTC run (today)": "#d9534f", "05:00 UTC run (proposed)": "#2b6cb0"}
 WIN_COLOURS = {"Stablecoin cheaper": "#2b6cb0", "Low-cost provider cheaper": "#d9534f"}
 PCT0, PCT1 = "p0%", "p0.0%"
 USD2 = 'c"$"#,##0.00;-"$"#,##0.00'
@@ -76,6 +77,7 @@ TYPES = {
     "fee_timing_backtest": {"day": "date", "fixed": "real", "as_approved": "real", "timed": "real", "oracle": "real",
                             "early_fixed": "real",
                             "timed_hour": "integer", "cheapest_hour": "integer"},
+    "fee_timing_long": {"day": "date", "fee_usd": "real"},
 }
 CAPTIONS = {
     "payment_mix_daily": "Payment mix (daily)", "network_daily": "Network fees (daily)",
@@ -83,6 +85,7 @@ CAPTIONS = {
     "cohort_retention": "Cohort retention", "segment_mix_monthly": "Wallet segments (monthly)",
     "dq_summary": "Data quality checks", "wbr_weekly": "Weekly business review",
     "corridor_costs": "Corridor costs (World Bank)", "fee_timing_backtest": "Fee timing backtest",
+    "fee_timing_long": "Fee timing by run",
 }
 
 # Company planning assumptions (config/company_profile.yml) used by the business case calculations
@@ -91,6 +94,18 @@ TICKET = float(re.search(r"^median_payout_usd:\s*([\d.]+)", _PROFILE, re.M).grou
 MONTHLY = float(re.search(r"^monthly_payouts:\s*([\d.]+)", _PROFILE, re.M).group(1))
 BASE_OFF = float(re.search(r"^\s+off_ramp_pct:\s*([\d.]+)", _PROFILE, re.M).group(1))
 REMOTE = {"string": "129", "integer": "20", "real": "5", "date": "133", "datetime": "135", "boolean": "11"}
+
+
+def write_fee_timing_long() -> None:
+    """Long form of the timing backtest (one row per day and run) so both runs share one axis."""
+    with open(EXTRACTS / "fee_timing_backtest.csv", newline="") as f:
+        rows = list(csv.DictReader(f))
+    with open(EXTRACTS / "fee_timing_long.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["day", "run", "fee_usd"])
+        for r in rows:
+            w.writerow([r["day"], "15:00 UTC run (today)", r["fixed"]])
+            w.writerow([r["day"], "05:00 UTC run (proposed)", r["early_fixed"]])
 
 
 def header(name: str) -> list[str]:
@@ -203,7 +218,7 @@ CALCS = [
      f"AVG([stablecoin_usd]) + ({P}.[p_offramp] - {BASE_OFF}) / 100 * {TICKET}", "real", "measure", USD2),
     ("corridor_costs", "c_low_cost", "Low-cost provider per payout", "AVG([low_cost_usd])", "real", "measure", USD2),
     ("corridor_costs", "c_bank_cost", "Bank wire per payout", "AVG([bank_usd])", "real", "measure", USD2),
-    ("corridor_costs", "c_saving_low", "Yearly saving vs low-cost provider (corridors that win)",
+    ("corridor_costs", "c_saving_low", "Yearly saving (USD)",
      f"SUM(IF [low_cost_usd] - [stablecoin_usd] - ({P}.[p_offramp] - {BASE_OFF}) / 100 * {TICKET} > 0 THEN "
      f"([low_cost_usd] - [stablecoin_usd] - ({P}.[p_offramp] - {BASE_OFF}) / 100 * {TICKET}) * {MONTHLY:.0f} * 12 "
      f"* [payout_share] ELSE 0 END)",
@@ -223,6 +238,8 @@ CALCS = [
      USD2),
     ("fee_timing_backtest", "c_early", "Fee per payout: 05:00 UTC run", "AVG([early_fixed])", "real", "measure",
      USD2),
+    ("fee_timing_long", "c_month", "Month", "DATETRUNC('month', [day])", "date", "dimension", None),
+    ("fee_timing_long", "c_fee_run", "Fee per payout (USD)", "AVG([fee_usd])", "real", "measure", USD2),
     ("fee_timing_backtest", "c_timing_cut", "Fee cut from the 05:00 UTC run", "1 - SUM([early_fixed]) / SUM([fixed])",
      "real", "measure", PCT0),
 ]
@@ -304,15 +321,19 @@ def datasources(root):
         maps = {"payment_mix_daily": ("Calculation_c_flow_label", FLOW_COLOURS),
                 "dq_summary": ("Calculation_c_status", STATUS_COLOURS),
                 "corridor_costs": ("Calculation_c_wins", WIN_COLOURS),
-                "activation_funnel": ("primary_token", TOKEN_COLOURS)}
+                "activation_funnel": ("primary_token", TOKEN_COLOURS),
+                "fee_timing_long": ("run", RUN_COLOURS)}
         if name in maps:
             _colour_map(ds, *maps[name])
 
 
 def _colour_map(ds, field, mapping):
+    # Tableau only resolves a datasource-level palette through a column-instance of the field
+    sub(ds, "column-instance", column=f"[{field}]", derivation="None", name=f"[none:{field}:nk]", pivot="key",
+        type="nominal")
     st = sub(ds, "style")
     rule = sub(st, "style-rule", element="mark")
-    enc = sub(rule, "encoding", attr="color", field=f"[{field}]", type="palette")
+    enc = sub(rule, "encoding", attr="color", field=f"[none:{field}:nk]", type="palette")
     for k, v in mapping.items():
         m = sub(enc, "map", to=v)
         sub(m, "bucket").text = f'"{k}"'
@@ -346,11 +367,16 @@ def sheet(root_ws, name, ds, *, rows=(), cols=(), mark="Automatic", color=None, 
           kpi_fmt=False, mark_color=ACCENT):
     kpi_fmt = kpi_fmt or (name.startswith("KPI ") and mark == "Text")
     ws = sub(root_ws, "worksheet", name=name)
+    if kpi_fmt:
+        lo = sub(ws, "layout-options")
+        ft = sub(sub(lo, "title"), "formatted-text")
+        sub(ft, "run", bold="true", fontcolor=INK, fontname=FONT_BOLD, fontsize="16").text = f"<{text}>"
+        detail, text, mark, mark_color, title = (text,), None, "Bar", CARD, None
     if title is not None:
         lo = sub(ws, "layout-options")
         t = sub(lo, "title")
         ft = sub(t, "formatted-text")
-        sub(ft, "run", bold="true", fontcolor=INK, fontname=FONT_BOLD, fontsize="11").text = title
+        sub(ft, "run", bold="true", fontcolor=INK, fontname=FONT_BOLD, fontsize="10").text = title
     table = sub(ws, "table")
     view = sub(table, "view")
     dsl = sub(view, "datasources")
@@ -435,15 +461,9 @@ def sheet(root_ws, name, ds, *, rows=(), cols=(), mark="Automatic", color=None, 
     for d in detail:
         sub(enc, "lod", column=str(d))
     mark_, kpi_, mcol, col_enc = pane_style
-    if kpi_ and text is not None:
-        cl = sub(pane, "customized-label")
-        ft = sub(cl, "formatted-text")
-        sub(ft, "run", bold="true", fontcolor=INK, fontname=FONT_BOLD, fontsize="20").text = f"<{text}>"
     fmts = []
     if col_enc is None and mark_ not in ("Text", "Square"):
         fmts.append(("mark-color", mcol))
-    if kpi_:
-        fmts.append(("mark-labels-show", "true"))
     if fmts:
         pr = sub(sub(pane, "style"), "style-rule", element="mark")
         for attr, value in fmts:
@@ -462,24 +482,20 @@ def theme(style, palette, color):
     r = sub(style, "style-rule", element="worksheet")
     sub(r, "format", attr="font-family", value=FONT)
     sub(r, "format", attr="color", value=INK_2)
+    sub(r, "format", attr="display-field-labels", scope="rows", value="false")
+    sub(r, "format", attr="display-field-labels", scope="cols", value="false")
     r = sub(style, "style-rule", element="gridline")
     sub(r, "format", attr="line-visibility", scope="cols", value="off")
     sub(r, "format", attr="stroke-color", scope="rows", value=GRIDC)
     r = sub(style, "style-rule", element="axis")
-    sub(r, "format", attr="font-size", value="9")
+    sub(r, "format", attr="font-size", value="8")
     sub(r, "format", attr="color", value=MUTED)
     r = sub(style, "style-rule", element="header")
-    sub(r, "format", attr="font-size", value="10")
+    sub(r, "format", attr="font-size", value="8")
     sub(r, "format", attr="color", value=INK)
     if palette and color is not None:
         r = sub(style, "style-rule", element="mark")
         sub(r, "encoding", attr="color", field=str(color), palette=palette, type="interpolated")
-    elif color is not None and color.field in COLOR_MAPS:
-        # Repeat the categorical colour map on the worksheet so it wins over Tableau's default palette
-        r = sub(style, "style-rule", element="mark")
-        enc = sub(r, "encoding", attr="color", field=str(color), type="palette")
-        for k, v in COLOR_MAPS[color.field].items():
-            sub(sub(enc, "map", to=v), "bucket").text = f'"{k}"'
 
 
 
@@ -589,13 +605,13 @@ def build_sheets(root):
     cc, ft = "corridor_costs", "fee_timing_backtest"
     sheet(wss, "Cost per payout by corridor", cc, mark="Bar", params=("p_offramp",),
           rows=[R(cc, "none", "corridor", "nk")],
-          cols=[R(cc, "usr", "c_bank_cost", "qk"), R(cc, "usr", "c_low_cost", "qk"), R(cc, "usr", "c_stable_cost", "qk")],
+          cols=[R(cc, "usr", "c_low_cost", "qk"), R(cc, "usr", "c_stable_cost", "qk")],
           color=R(cc, "none", "c_wins", "nk"),
-          title="Cost of one $250 payout by rail (bank blank where too few quotes)")
+          title="Cost of one $250 payout: cheapest provider vs stablecoin")
     sheet(wss, "Saving by corridor", cc, mark="Bar", params=("p_offramp",),
           rows=[R(cc, "none", "corridor", "nk")], cols=[R(cc, "usr", "c_saving_low", "qk")],
           color=R(cc, "none", "c_wins", "nk"),
-          title="Yearly saving vs the cheapest provider, by corridor")
+          title="Yearly saving by corridor")
     sheet(wss, "Break-even off-ramp", cc, mark="Bar",
           rows=[R(cc, "none", "corridor", "nk")], cols=[R(cc, "usr", "c_breakeven", "qk")],
           title="Break-even off-ramp fee by corridor (%)")
@@ -605,9 +621,11 @@ def build_sheets(root):
           title="")
     sheet(wss, "KPI Corridors won", cc, mark="Text", params=("p_offramp",), text=R(cc, "usr", "c_n_wins", "qk"),
           title="")
-    sheet(wss, "Fee timing monthly", ft, mark="Line",
-          rows=[R(ft, "usr", "c_fixed", "qk"), R(ft, "usr", "c_early", "qk")], cols=[R(ft, "tmn", "day", "qk")],
-          title="05:00 UTC run vs 15:00 UTC run: fee per payout, monthly")
+    tl = "fee_timing_long"
+    sheet(wss, "Fee timing monthly", tl, mark="Line",
+          rows=[R(tl, "usr", "c_fee_run", "qk")], cols=[R(tl, "none", "c_month", "qk")],
+          color=R(tl, "none", "run", "nk"),
+          title="Network fee per payout by run time, monthly average")
     sheet(wss, "KPI Timing cut", ft, mark="Text", text=R(ft, "usr", "c_timing_cut", "qk"), title="")
     sheet(wss, "Monthly fee bill", fh, mark="Bar", params=("p_recipients",),
           rows=[R(fh, "usr", "c_bill_any", "qk"), R(fh, "usr", "c_bill_cheap", "qk")],
@@ -645,6 +663,9 @@ def text_zone(parent, x, y, w, h, runs):
     z.attrib["type-v2"] = z.attrib.pop("type_v2", "text")
     ft = sub(z, "formatted-text")
     for txt, size, bold, colour in runs:
+        # Tableau renders text about 1.5x larger than the layout grid on scaled displays, so text zones
+        # are set a step smaller than they look on paper
+        size = str(max(6, round(int(size) * 0.8)))
         r = sub(ft, "run", fontcolor=colour, fontname=FONT_BOLD if bold else FONT, fontsize=size)
         if bold:
             r.set("bold", "true")
@@ -695,8 +716,8 @@ def kpi(parent, sheet_name, label, x, y, w=180, h=100):
     """KPI tile: white card with an accent bar, big number, short label underneath."""
     blank(parent, x + 4, y + 4, w - 8, h - 6, CARD, border=True)
     blank(parent, x + 4, y + 4, w - 8, 4, ACCENT)
-    sheet_zone(parent, sheet_name, x + 8, y + 10, w - 16, 58, show_title=False, border=False)
-    text_zone(parent, x + 10, y + 66, w - 20, h - 70, [(label, "9", False, INK_2)])
+    sheet_zone(parent, sheet_name, x + 8, y + 12, w - 16, 50, border=False)
+    text_zone(parent, x + 10, y + 64, w - 20, h - 68, [(label, "10", False, INK_2)])
 
 
 def dashboard(root_db, name, question, build):
@@ -710,8 +731,8 @@ def dashboard(root_db, name, question, build):
     top = sub(zones, "zone", h=100000, id=2, w=100000, x=0, y=0)
     top.set("type-v2", "layout-basic")
     blank(top, 0, 0, W, 72, NAVY)                      # navy header band, as in the case study
-    text_zone(top, 20, 4, 1160, 36, [(name.split(" ", 1)[1], "18", True, "#ffffff")])
-    text_zone(top, 20, 40, 1160, 28, [("Question: " + question, "11", False, HEADER_SUB)])
+    text_zone(top, 20, 4, 1160, 36, [(name.split(" ", 1)[1], "22", True, "#ffffff")])
+    text_zone(top, 20, 40, 1160, 28, [("Question: " + question, "13", False, HEADER_SUB)])
     blank(top, 0, 72, W, 3, ACCENT)
     build(top)
     text_zone(top, 20, 770, 1160, 26, [(FOOTER, "8", False, MUTED)])
@@ -806,20 +827,19 @@ def build_dashboards(root):
         sheet_zone(t, "WBR trends", 20, 420, 1160, 340)
 
     def d9(t):
-        param_zone(t, "p_offramp", 20, 80, 280, 60)
-        kpi(t, "KPI Saving low", "saving a year, winning corridors", 310, 80, 215)
-        kpi(t, "KPI Corridors won", "corridors where stablecoin wins", 535, 80, 215)
-        kpi(t, "KPI Saving bank", "saving a year vs bank wires", 760, 80, 215)
-        kpi(t, "KPI Timing cut", "fee cut at 05:00 UTC", 985, 80, 195)
-        text_zone(t, 20, 145, 280, 45, [("Off-ramp: what a local partner charges.", "9", False, "#666666")])
-        sheet_zone(t, "Cost per payout by corridor", 20, 200, 700, 300)
-        sheet_zone(t, "Saving by corridor", 730, 200, 450, 300)
-        sheet_zone(t, "Break-even off-ramp", 20, 510, 450, 250)
-        sheet_zone(t, "Fee timing monthly", 480, 510, 700, 250)
+        param_zone(t, "p_offramp", 20, 82, 270, 56)
+        text_zone(t, 20, 140, 270, 40, [("Local partner fee. Drag to test the case.", "9", False, MUTED)])
+        kpi(t, "KPI Saving low", "a year, winning corridors", 300, 80, 225)
+        kpi(t, "KPI Corridors won", "corridors where stablecoin wins", 530, 80, 210)
+        kpi(t, "KPI Saving bank", "a year vs bank wires", 745, 80, 225)
+        kpi(t, "KPI Timing cut", "fee cut at 05:00 UTC", 975, 80, 205)
+        sheet_zone(t, "Cost per payout by corridor", 20, 190, 640, 290)
+        sheet_zone(t, "Saving by corridor", 670, 190, 510, 290)
+        sheet_zone(t, "Break-even off-ramp", 20, 490, 480, 258)
+        sheet_zone(t, "Fee timing monthly", 510, 490, 670, 258)
         text_zone(t, 20, 752, 1160, 18, [(
-            f"Benchmarks: World Bank Remittance Prices Worldwide (CC BY 4.0), US to bank account, Q3 2024 to Q3 2025. "
-            f"Planning assumptions: {MONTHLY:,.0f} payouts a month, ${TICKET:,.0f} median payout, corridor mix in "
-            f"config/company_profile.yml.", "8", False, "#8a94a6")])
+            f"Benchmarks: World Bank Remittance Prices Worldwide, US to bank account, Q3 2024 to Q3 2025. "
+            f"Planning assumptions: {MONTHLY:,.0f} payouts a month, ${TICKET:,.0f} median payout.", "8", False, MUTED)])
 
     for name, q, fn in [
         ("1 Executive overview", "is stablecoin payment usage real, and is it growing?", d1),
@@ -870,6 +890,7 @@ def build() -> Path:
                                    "source-platform": "win", "version": "18.1",
                                    "xmlns:user": "http://www.tableausoftware.com/xml/user"})
     sub(root, "preferences")
+    write_fee_timing_long()
     datasources(root)
     build_sheets(root)
     build_dashboards(root)
@@ -890,7 +911,8 @@ def build() -> Path:
 def fix_attr_names(xml: str) -> str:
     # python-friendly kwargs -> Tableau attribute names
     for a, b in [("class_=", "class="), ("default_format=", "default-format="), ("character_set=", "character-set="),
-                 ("sizing_mode=", "sizing-mode="), ("source_height=", "source-height="),
+                 ("sizing_mode=", "sizing-mode="), ("dim_ordering=", "dim-ordering="),
+                 ("measure_ordering=", "measure-ordering="), ("show_structure=", "show-structure="), ("source_height=", "source-height="),
                  ("selection_relaxation_option=", "selection-relaxation-option="),
                  ("axis_column=", "axis-column="), ("enable_instant_analytics=", "enable-instant-analytics="),
                  ("label_type=", "label-type="), ("value_column=", "value-column="), ("z_order=", "z-order="),
