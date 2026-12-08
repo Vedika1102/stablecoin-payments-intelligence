@@ -19,6 +19,9 @@ identical columns, so it's a data source swap.
 | `cohort_retention.csv` | cohort month x token x months since start | Lifecycle |
 | `segment_mix_monthly.csv` | month x segment | Payment mix |
 | `dq_summary.csv` | check x partition | Data quality |
+| `wbr_weekly.csv` | week x metric | Weekly business review |
+| `corridor_costs.csv` | corridor | Payout business case |
+| `fee_timing_backtest.csv` | day | Payout business case |
 
 3. Set date fields to *Date* type (`activity_date`, `activity_month`, `cohort_month`) and `hour_ts`
    to *Date & Time*.
@@ -95,6 +98,25 @@ identical columns, so it's a data source swap.
 **D6. Data quality**
 * Table: dataset, check, status (icon + color: pass green, warn amber, fail red, with the word
   too), observed, threshold, partition. This shows reviewers the pipeline is trustworthy.
+
+**D7. Weekly business review** (`wbr_weekly.csv`)
+* Parameter `Week` (list of `week_start` values, default the latest). Filter every sheet to it.
+* KPI table: one row per `display_name` (sort by catalog order), columns this week, prior week, WoW,
+  vs T4W, YoY. Format percent metrics' deltas as pp. Color the WoW cell only when `flag` is true
+  (amber) or `alert` is true (red), and show the word "unusual" or "alert" next to it.
+* Small multiples: `value` by `week_start` for the last 13 weeks, one panel per metric.
+* Text box: paste the callouts from `reports/wbr/latest.md`. In production these come from the WBR job.
+
+**D8. Payout business case** (`corridor_costs.csv`, `fee_timing_backtest.csv`)
+* Grouped bars by corridor: `bank_usd`, `low_cost_usd`, `stablecoin_usd` (one $250 payout). Sort by
+  `low_cost_usd`. Bank is blank where there are too few bank quotes; say so in the caption.
+* Parameter `Off-ramp %` (0.5 to 3.0). Calculated field
+  `Stablecoin cost = [stablecoin_usd] + ([Off-ramp %] - 1.0) / 100 * 250` and
+  `Annual saving = ([low_cost_usd] - [Stablecoin cost]) * 25000 * 12 * [payout_share]`, so finance can
+  move the slider and watch corridors flip.
+* Bar: `breakeven_off_ramp_vs_low_cost` by corridor with a reference line at the parameter.
+* Line: running sum of (`fixed` - `timed`) by `day` from the backtest, titled
+  "Sending at the cheapest forecast hour halves the network fee".
 
 ## 3. Style rules
 * One color per flow category, kept the same on every dashboard. Suggested order: P2P under $1K

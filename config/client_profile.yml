@@ -12,3 +12,19 @@ pilot:
   allocation: 0.5                 # 50/50 randomization
   alpha: 0.05
   power: 0.80
+# Corridors the client pays into from the US, with each corridor's share of payouts (planning assumption).
+corridors:
+  IND: 0.20
+  PHL: 0.15
+  MEX: 0.12
+  NGA: 0.10
+  PAK: 0.08
+  COL: 0.08
+  KEN: 0.07
+  VNM: 0.07
+  BRA: 0.07
+  BGD: 0.06
+stablecoin:
+  on_ramp_pct: 0.0                # USD to USDC/USDT at the issuer, free for business accounts at 1:1
+  off_ramp_pct: 1.0               # stablecoin to local currency at a local exchange or payout partner (base case)
+  off_ramp_sensitivity: [0.5, 1.0, 2.0, 3.0]
