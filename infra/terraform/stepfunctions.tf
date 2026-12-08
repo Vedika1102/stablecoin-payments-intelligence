@@ -37,6 +37,8 @@ resource "aws_sfn_state_machine" "daily" {
 resource "aws_cloudwatch_event_rule" "daily" {
   name                = "${local.prefix}-daily"
   schedule_expression = "cron(0 3 * * ? *)"
+  # Paused by default so the account has no recurring spend; set enable_daily_schedule = true to resume.
+  state = var.enable_daily_schedule ? "ENABLED" : "DISABLED"
 }
 
 resource "aws_cloudwatch_event_target" "daily" {

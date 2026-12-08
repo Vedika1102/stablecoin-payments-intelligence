@@ -42,6 +42,12 @@ variable "athena_bytes_scanned_cutoff" {
   default     = 214748364800
 }
 
+variable "enable_daily_schedule" {
+  description = "Run the pipeline every day at 03:00 UTC. Off by default to keep AWS spend at zero between demos."
+  type        = bool
+  default     = false
+}
+
 variable "enable_redshift" {
   description = "Create Redshift Serverless and the load step. Off by default: the AWS free account plan does not include Redshift."
   type        = bool
