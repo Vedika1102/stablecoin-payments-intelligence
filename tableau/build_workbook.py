@@ -350,7 +350,7 @@ def sheet(root_ws, name, ds, *, rows=(), cols=(), mark="Automatic", color=None, 
         lo = sub(ws, "layout-options")
         t = sub(lo, "title")
         ft = sub(t, "formatted-text")
-        sub(ft, "run", bold="true", fontcolor=INK, fontname=FONT_BOLD, fontsize="12").text = title
+        sub(ft, "run", bold="true", fontcolor=INK, fontname=FONT_BOLD, fontsize="11").text = title
     table = sub(ws, "table")
     view = sub(table, "view")
     dsl = sub(view, "datasources")
@@ -438,7 +438,7 @@ def sheet(root_ws, name, ds, *, rows=(), cols=(), mark="Automatic", color=None, 
     if kpi_ and text is not None:
         cl = sub(pane, "customized-label")
         ft = sub(cl, "formatted-text")
-        sub(ft, "run", bold="true", fontcolor=INK, fontname=FONT_BOLD, fontsize="26").text = f"<{text}>"
+        sub(ft, "run", bold="true", fontcolor=INK, fontname=FONT_BOLD, fontsize="20").text = f"<{text}>"
     fmts = []
     if col_enc is None and mark_ not in ("Text", "Square"):
         fmts.append(("mark-color", mcol))
@@ -451,6 +451,10 @@ def sheet(root_ws, name, ds, *, rows=(), cols=(), mark="Automatic", color=None, 
     sub(table, "rows").text = shelf(rows)
     sub(table, "cols").text = shelf(cols)
     return ws
+
+
+COLOR_MAPS = {"c_flow_label": FLOW_COLOURS, "c_status": STATUS_COLOURS, "c_wins": WIN_COLOURS,
+              "primary_token": TOKEN_COLOURS}
 
 
 def theme(style, palette, color):
@@ -470,6 +474,13 @@ def theme(style, palette, color):
     if palette and color is not None:
         r = sub(style, "style-rule", element="mark")
         sub(r, "encoding", attr="color", field=str(color), palette=palette, type="interpolated")
+    elif color is not None and color.field in COLOR_MAPS:
+        # Repeat the categorical colour map on the worksheet so it wins over Tableau's default palette
+        r = sub(style, "style-rule", element="mark")
+        enc = sub(r, "encoding", attr="color", field=str(color), type="palette")
+        for k, v in COLOR_MAPS[color.field].items():
+            sub(sub(enc, "map", to=v), "bucket").text = f'"{k}"'
+
 
 
 def shelf(refs):
@@ -580,14 +591,14 @@ def build_sheets(root):
           rows=[R(cc, "none", "corridor", "nk")],
           cols=[R(cc, "usr", "c_bank_cost", "qk"), R(cc, "usr", "c_low_cost", "qk"), R(cc, "usr", "c_stable_cost", "qk")],
           color=R(cc, "none", "c_wins", "nk"),
-          title="Cost of one payout: bank wire, low-cost provider, stablecoin (blank bank = too few quotes)")
+          title="Cost of one $250 payout by rail (bank blank where too few quotes)")
     sheet(wss, "Saving by corridor", cc, mark="Bar", params=("p_offramp",),
           rows=[R(cc, "none", "corridor", "nk")], cols=[R(cc, "usr", "c_saving_low", "qk")],
           color=R(cc, "none", "c_wins", "nk"),
-          title="Yearly saving vs the low-cost provider, by corridor, at the chosen off-ramp")
+          title="Yearly saving vs the cheapest provider, by corridor")
     sheet(wss, "Break-even off-ramp", cc, mark="Bar",
           rows=[R(cc, "none", "corridor", "nk")], cols=[R(cc, "usr", "c_breakeven", "qk")],
-          title="Highest off-ramp a payout partner can charge before stablecoins stop paying off")
+          title="Break-even off-ramp fee by corridor (%)")
     sheet(wss, "KPI Saving low", cc, mark="Text", params=("p_offramp",), text=R(cc, "usr", "c_saving_low", "qk"),
           title="")
     sheet(wss, "KPI Saving bank", cc, mark="Text", params=("p_offramp",), text=R(cc, "usr", "c_saving_bank", "qk"),
@@ -596,7 +607,7 @@ def build_sheets(root):
           title="")
     sheet(wss, "Fee timing monthly", ft, mark="Line",
           rows=[R(ft, "usr", "c_fixed", "qk"), R(ft, "usr", "c_early", "qk")], cols=[R(ft, "tmn", "day", "qk")],
-          title="Moving the batch from 15:00 to 05:00 UTC cuts the network fee by half (monthly average per payout)")
+          title="05:00 UTC run vs 15:00 UTC run: fee per payout, monthly")
     sheet(wss, "KPI Timing cut", ft, mark="Text", text=R(ft, "usr", "c_timing_cut", "qk"), title="")
     sheet(wss, "Monthly fee bill", fh, mark="Bar", params=("p_recipients",),
           rows=[R(fh, "usr", "c_bill_any", "qk"), R(fh, "usr", "c_bill_cheap", "qk")],
@@ -684,8 +695,8 @@ def kpi(parent, sheet_name, label, x, y, w=180, h=100):
     """KPI tile: white card with an accent bar, big number, short label underneath."""
     blank(parent, x + 4, y + 4, w - 8, h - 6, CARD, border=True)
     blank(parent, x + 4, y + 4, w - 8, 4, ACCENT)
-    sheet_zone(parent, sheet_name, x + 8, y + 12, w - 16, 50, show_title=False, border=False)
-    text_zone(parent, x + 10, y + 62, w - 20, 34, [(label, "9", False, INK_2)])
+    sheet_zone(parent, sheet_name, x + 8, y + 10, w - 16, 58, show_title=False, border=False)
+    text_zone(parent, x + 10, y + 66, w - 20, h - 70, [(label, "9", False, INK_2)])
 
 
 def dashboard(root_db, name, question, build):
@@ -699,8 +710,8 @@ def dashboard(root_db, name, question, build):
     top = sub(zones, "zone", h=100000, id=2, w=100000, x=0, y=0)
     top.set("type-v2", "layout-basic")
     blank(top, 0, 0, W, 72, NAVY)                      # navy header band, as in the case study
-    text_zone(top, 20, 8, 1160, 34, [(name.split(" ", 1)[1], "20", True, "#ffffff")])
-    text_zone(top, 20, 42, 1160, 24, [("Question: " + question, "12", False, HEADER_SUB)])
+    text_zone(top, 20, 4, 1160, 36, [(name.split(" ", 1)[1], "18", True, "#ffffff")])
+    text_zone(top, 20, 40, 1160, 28, [("Question: " + question, "11", False, HEADER_SUB)])
     blank(top, 0, 72, W, 3, ACCENT)
     build(top)
     text_zone(top, 20, 770, 1160, 26, [(FOOTER, "8", False, MUTED)])
@@ -782,8 +793,8 @@ def build_dashboards(root):
     def d7(t):
         param_zone(t, "p_recipients", 20, 80, 280, 60)
         param_zone(t, "p_payout", 20, 145, 280, 60)
-        kpi(t, "KPI Saving", "saved per year by sending at the day's cheapest hour", 320, 80, 280)
-        kpi(t, "KPI Fee pct", "fee as % of payout, sending any time", 610, 80, 280)
+        kpi(t, "KPI Saving", "saved a year at the cheapest hour", 320, 80, 280)
+        kpi(t, "KPI Fee pct", "fee as % of payout, any hour", 610, 80, 280)
         kpi(t, "KPI Fee pct cheap", "fee as % of payout, cheapest hour", 900, 80, 280)
         sheet_zone(t, "Monthly fee bill", 20, 215, 560, 545)
         sheet_zone(t, "Cheapest hours heatmap", 590, 215, 590, 545)
@@ -796,12 +807,11 @@ def build_dashboards(root):
 
     def d9(t):
         param_zone(t, "p_offramp", 20, 80, 280, 60)
-        kpi(t, "KPI Saving low", "yearly saving vs low-cost providers, corridors where stablecoin wins", 310, 80, 215)
-        kpi(t, "KPI Corridors won", "of 10 corridors where stablecoin is cheaper", 535, 80, 215)
-        kpi(t, "KPI Saving bank", "yearly saving vs bank wires (4 corridors with bank quotes)", 760, 80, 215)
-        kpi(t, "KPI Timing cut", "network fee cut by moving the batch to 05:00 UTC", 985, 80, 195)
-        text_zone(t, 20, 145, 280, 45, [("Move the slider: what a local payout partner charges to convert "
-                                         "stablecoins to local currency.", "9", False, "#666666")])
+        kpi(t, "KPI Saving low", "saving a year, winning corridors", 310, 80, 215)
+        kpi(t, "KPI Corridors won", "corridors where stablecoin wins", 535, 80, 215)
+        kpi(t, "KPI Saving bank", "saving a year vs bank wires", 760, 80, 215)
+        kpi(t, "KPI Timing cut", "fee cut at 05:00 UTC", 985, 80, 195)
+        text_zone(t, 20, 145, 280, 45, [("Off-ramp: what a local partner charges.", "9", False, "#666666")])
         sheet_zone(t, "Cost per payout by corridor", 20, 200, 700, 300)
         sheet_zone(t, "Saving by corridor", 730, 200, 450, 300)
         sheet_zone(t, "Break-even off-ramp", 20, 510, 450, 250)
@@ -834,9 +844,13 @@ def wbr_callouts() -> list[str]:
 
 def windows(root, sheet_names, dashboard_names):
     w = sub(root, "windows", source_height="30")
+    sheets_in = {d.get("name"): [z.get("name") for z in d.iter("zone") if z.get("name") in sheet_names]
+                 for d in root.find("dashboards")}
     for d in dashboard_names:
         win = sub(w, "window", class_="dashboard", maximized="true", name=d)
-        sub(win, "viewpoints")
+        vps = sub(win, "viewpoints")
+        for sname in dict.fromkeys(sheets_in.get(d, [])):
+            sub(sub(vps, "viewpoint", name=sname), "zoom", type="entire-view")
         sub(win, "active", id="-1")
     for s in sheet_names:
         win = sub(w, "window", class_="worksheet", name=s)
@@ -848,6 +862,7 @@ def windows(root, sheet_names, dashboard_names):
         top = sub(cards, "edge", name="top")
         for t, size in (("columns", "2147483647"), ("rows", "2147483647"), ("title", "31")):
             sub(sub(top, "strip", size=size), "card", type=t)
+        sub(sub(win, "viewpoint"), "zoom", type="entire-view")
 
 
 def build() -> Path:
