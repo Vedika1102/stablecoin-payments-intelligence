@@ -3,7 +3,7 @@
 **Benchmark:** World Bank Remittance Prices Worldwide, US-outbound quotes paid into a bank account,
 2024_3Q, 2024_4Q, 2025_1Q, 2025_3Q (1,057 quotes). **Stablecoin cost:** network fee from the Q6 timed rule
 (last 180 days of real fees, $0.40 per payout) plus a 1.0% off-ramp and
-0.0% on-ramp. **Client volumes:** planning assumptions in `config/client_profile.yml`
+0.0% on-ramp. **Company volumes:** planning assumptions in `config/company_profile.yml`
 (25,000 payouts a month, $250 median).
 
 ![corridors](figures/q5_corridor_costs.png)
@@ -11,17 +11,18 @@
 ## Bottom line
 * **Against bank wires the case is clear.** In the 4 corridors with enough bank quotes
   (India, Philippines, Mexico, Colombia, 55% of payouts), a $250 payout costs $8.10
-  by bank against $2.90 by stablecoin: about **$0.86M a year** on
+  by bank against $2.90 by stablecoin: about **$857,000 a year** on
   those corridors alone, and it stays positive up to a 3% off-ramp.
 * **Against a low-cost digital provider it is corridor by corridor.** That benchmark costs $5.88 per payout
-  (MTO median $7.98). At a 1.0% off-ramp stablecoins save about
-  **$0.89M a year** across all ten corridors, winning in 9 of 10
-  (Bangladesh, Vietnam, Mexico, Colombia, Brazil, Kenya, Philippines, Pakistan, India) and lose in Nigeria.
+  (MTO median $7.98). At a 1.0% off-ramp stablecoins win in 9 of 10
+  corridors (Bangladesh, Vietnam, Mexico, Colombia, Brazil, Kenya, Philippines, Pakistan, India) and lose in Nigeria. Launching
+  only the winning corridors saves about **$938,000 a year**
+  ($893,000 if all ten switched).
 * **So the number to negotiate is the off-ramp.** Each corridor's `breakeven_off_ramp_vs_low_cost` below is the
   most a local payout partner can charge before stablecoins stop paying off.
 * **Speed is the second benefit.** 95% of surveyed bank services take 2 days or more; a stablecoin
   payout settles in minutes, which matters to sellers who live on payout cash flow.
-* **Transfer prices are not falling.** In the client's corridors, holding the corridor fixed, the cost to send $200
+* **Transfer prices are not falling.** In the company's corridors, holding the corridor fixed, the cost to send $200
   moved +0.10 pp a year since 2016 (95% CI -0.02 to +0.22; banks +0.81, MTOs
   -0.01). The median quote is 4.0% today. Waiting for prices to fall is not a plan.
 
@@ -61,13 +62,13 @@ stablecoins still cost less. Bank columns are n/a where the survey has fewer tha
 
 ## Recommendation
 1. Move bank-wire payouts to stablecoins first; that saving holds under every off-ramp assumption tested.
-2. Where the client already uses a low-cost provider, switch only in corridors where a payout partner contracts an
+2. Where the company already uses a low-cost provider, switch only in corridors where a payout partner contracts an
    off-ramp below the corridor's break-even, starting with Bangladesh, Vietnam, Mexico.
 3. Keep the existing provider as the fallback rail, and confirm with a randomized pilot before full rollout (Q7).
 
 ## Caveats
 * RPW surveys consumer remittance prices. Business payout contracts are often cheaper, so replace the benchmarks
-  with the client's contracted rates before a budget decision.
+  with the company's contracted rates before a budget decision.
 * The off-ramp is an assumption. Compliance, wallet support and FX hedging costs are outside this model.
 * Quotes with promotional exchange rates can show negative cost; they are kept as reported, and medians and
   percentiles limit their influence.

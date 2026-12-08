@@ -6,7 +6,7 @@ pilot corridors: eligible sellers are split 50/50, treatment is offered stableco
 wires. This script sizes it from real baselines instead of guesses:
 
   * primary metric, payee month-3 retention. Baseline from the metric catalog (new payee wallets whose first
-    receipt was $100 to $1K, the client's ticket range). Two-proportion z-test / chi-squared.
+    receipt was $100 to $1K, the company's ticket range). Two-proportion z-test / chi-squared.
   * cost metric, fee per payout under the timed send rule. Day-level variance from the Q6 backtest.
     Paired t-test.
   * every sample size is checked by simulation, and the plan fixes SRM checks, guardrails and a
@@ -28,7 +28,7 @@ from metrics.catalog import ROOT, compute, connect, load_catalog
 
 
 def main() -> dict:
-    profile = yaml.safe_load((ROOT / "config" / "client_profile.yml").read_text())
+    profile = yaml.safe_load((ROOT / "config" / "company_profile.yml").read_text())
     pilot = profile["pilot"]
     con, cat = connect(), load_catalog()
     ret = compute(con, cat["month3_payee_retention"], by=["first_receive_band"]).set_index("first_receive_band")
@@ -68,8 +68,8 @@ stablecoins stay at least as active, at a lower cost per payout, without more fa
 ## Design
 * **Unit and randomization:** seller, 50/50, stratified by corridor and by payout size band, assigned when the
   seller's next payout is approved. Randomizing sellers (not payouts) keeps one seller from seeing both rails.
-* **Eligible sellers:** {pilot['eligible_share']:.0%} of the client's sellers in the pilot corridors, about
-  {eligible_per_week:,.0f} a week under the planning assumptions in `config/client_profile.yml`.
+* **Eligible sellers:** {pilot['eligible_share']:.0%} of the company's sellers in the pilot corridors, about
+  {eligible_per_week:,.0f} a week under the planning assumptions in `config/company_profile.yml`.
 * **Primary metric:** month-3 payee retention, as defined in the metric catalog (`month3_payee_retention`).
 * **Cost metric:** all-in cost per payout (network fee under the Q6 timed rule plus on and off ramp) against the corridor wire cost (Q5).
 * **Guardrails** (stop the pilot if breached): failed or returned payouts above 0.5%, payout support tickets per

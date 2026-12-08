@@ -28,7 +28,7 @@ FOOTER = ("Source: AWS Public Blockchain Data (Ethereum), every USDC, USDT, DAI 
           "github.com/Vedika1102/stablecoin-payments-intelligence")
 
 # Colours (kept identical on every dashboard)
-FLOW_COLOURS = {"P2P under $1K": "#257de0", "P2P $1K+": "#f47230", "Contract flows": "#00b894",
+FLOW_COLOURS = {"P2P under $1,000": "#257de0", "P2P $1,000+": "#f47230", "Contract flows": "#00b894",
                 "Mint / burn": "#f2a600", "Dust / spam": "#e87ba4"}
 TOKEN_COLOURS = {"USDC": "#257de0", "USDT": "#00b894", "DAI": "#f2a600", "PYUSD": "#8e6bd8"}
 # Theme: one font, one ink colour, one accent, white cards on a light canvas
@@ -71,6 +71,7 @@ TYPES = {
                        "breakeven_off_ramp_vs_low_cost": "real", "annual_saving_vs_bank": "real",
                        "annual_saving_vs_mto": "real", "annual_saving_vs_low_cost": "real"},
     "fee_timing_backtest": {"day": "date", "fixed": "real", "as_approved": "real", "timed": "real", "oracle": "real",
+                            "early_fixed": "real",
                             "timed_hour": "integer", "cheapest_hour": "integer"},
 }
 CAPTIONS = {
@@ -81,8 +82,8 @@ CAPTIONS = {
     "corridor_costs": "Corridor costs (World Bank)", "fee_timing_backtest": "Fee timing backtest",
 }
 
-# Client planning assumptions (config/client_profile.yml) used by the business case calculations
-_PROFILE = (HERE.parent / "config" / "client_profile.yml").read_text()
+# Company planning assumptions (config/company_profile.yml) used by the business case calculations
+_PROFILE = (HERE.parent / "config" / "company_profile.yml").read_text()
 TICKET = float(re.search(r"^median_payout_usd:\s*([\d.]+)", _PROFILE, re.M).group(1))
 MONTHLY = float(re.search(r"^monthly_payouts:\s*([\d.]+)", _PROFILE, re.M).group(1))
 BASE_OFF = float(re.search(r"^\s+off_ramp_pct:\s*([\d.]+)", _PROFILE, re.M).group(1))
@@ -105,7 +106,7 @@ P = "[Parameters]"
 CALCS = [
     # payment mix
     ("payment_mix_daily", "c_flow_label", "Flow label",
-     'CASE [flow_category] WHEN "p2p_small_ticket" THEN "P2P under $1K" WHEN "p2p_large_ticket" THEN "P2P $1K+" '
+     'CASE [flow_category] WHEN "p2p_small_ticket" THEN "P2P under $1,000" WHEN "p2p_large_ticket" THEN "P2P $1,000+" '
      'WHEN "contract_flow" THEN "Contract flows" WHEN "dust_spam" THEN "Dust / spam" ELSE "Mint / burn" END',
      "string", "dimension", None),
     ("payment_mix_daily", "c_tx_ex_spam_m", "Transfers (M, ex spam)",
@@ -166,8 +167,8 @@ CALCS = [
      'SUM(IF [month_3_observed] = "True" THEN [active_month_3] END) / '
      'SUM(IF [month_3_observed] = "True" THEN [new_wallets] END)', "real", "measure", PCT0),
     ("activation_funnel", "c_band", "First receipt",
-     'CASE [first_receive_band] WHEN "under_$100" THEN "1 Under $100" WHEN "$100-1K" THEN "2 $100 to $1K" '
-     'WHEN "$1K-10K" THEN "3 $1K to $10K" ELSE "4 $10K+" END', "string", "dimension", None),
+     'CASE [first_receive_band] WHEN "under_$100" THEN "1 Under $100" WHEN "$100-1K" THEN "2 $100 to $1,000" '
+     'WHEN "$1K-10K" THEN "3 $1,000 to $10,000" ELSE "4 $10,000+" END', "string", "dimension", None),
     ("activation_funnel", "c_new_wallets_m", "New wallets (M)",
      "SUM([new_wallets]) / 1000000", "real", "measure", '*#,##0.0"M"'),
     ("cohort_retention", "c_retention", "Retention",
@@ -199,9 +200,10 @@ CALCS = [
      f"AVG([stablecoin_usd]) + ({P}.[p_offramp] - {BASE_OFF}) / 100 * {TICKET}", "real", "measure", USD2),
     ("corridor_costs", "c_low_cost", "Low-cost provider per payout", "AVG([low_cost_usd])", "real", "measure", USD2),
     ("corridor_costs", "c_bank_cost", "Bank wire per payout", "AVG([bank_usd])", "real", "measure", USD2),
-    ("corridor_costs", "c_saving_low", "Yearly saving vs low-cost provider",
-     f"SUM(([low_cost_usd] - [stablecoin_usd] - ({P}.[p_offramp] - {BASE_OFF}) / 100 * {TICKET}) * {MONTHLY:.0f} * 12 "
-     f"* [payout_share])",
+    ("corridor_costs", "c_saving_low", "Yearly saving vs low-cost provider (corridors that win)",
+     f"SUM(IF [low_cost_usd] - [stablecoin_usd] - ({P}.[p_offramp] - {BASE_OFF}) / 100 * {TICKET} > 0 THEN "
+     f"([low_cost_usd] - [stablecoin_usd] - ({P}.[p_offramp] - {BASE_OFF}) / 100 * {TICKET}) * {MONTHLY:.0f} * 12 "
+     f"* [payout_share] ELSE 0 END)",
      "real", "measure", USD0),
     ("corridor_costs", "c_saving_bank", "Yearly saving vs bank wire (corridors with bank quotes)",
      f"SUM(IF NOT ISNULL([bank_usd]) THEN ([bank_usd] - [stablecoin_usd] - ({P}.[p_offramp] - {BASE_OFF}) / 100 * "
@@ -216,7 +218,9 @@ CALCS = [
     ("fee_timing_backtest", "c_fixed", "Fee per payout: 15:00 UTC run", "AVG([fixed])", "real", "measure", USD2),
     ("fee_timing_backtest", "c_timed", "Fee per payout: forecast cheapest hour", "AVG([timed])", "real", "measure",
      USD2),
-    ("fee_timing_backtest", "c_timing_cut", "Fee cut from timing", "1 - SUM([timed]) / SUM([fixed])",
+    ("fee_timing_backtest", "c_early", "Fee per payout: 05:00 UTC run", "AVG([early_fixed])", "real", "measure",
+     USD2),
+    ("fee_timing_backtest", "c_timing_cut", "Fee cut from the 05:00 UTC run", "1 - SUM([early_fixed]) / SUM([fixed])",
      "real", "measure", PCT0),
 ]
 CALC_BY_ID = {c[1]: c for c in CALCS}
@@ -588,8 +592,8 @@ def build_sheets(root):
     sheet(wss, "KPI Corridors won", cc, mark="Text", params=("p_offramp",), text=R(cc, "usr", "c_n_wins", "qk"),
           title="")
     sheet(wss, "Fee timing monthly", ft, mark="Line",
-          rows=[R(ft, "usr", "c_fixed", "qk"), R(ft, "usr", "c_timed", "qk")], cols=[R(ft, "tmn", "day", "qk")],
-          title="Sending at the forecast cheapest hour halves the network fee (monthly average per payout)")
+          rows=[R(ft, "usr", "c_fixed", "qk"), R(ft, "usr", "c_early", "qk")], cols=[R(ft, "tmn", "day", "qk")],
+          title="Moving the batch from 15:00 to 05:00 UTC cuts the network fee by half (monthly average per payout)")
     sheet(wss, "KPI Timing cut", ft, mark="Text", text=R(ft, "usr", "c_timing_cut", "qk"), title="")
     sheet(wss, "Monthly fee bill", fh, mark="Bar", params=("p_recipients",),
           rows=[R(fh, "usr", "c_bill_any", "qk"), R(fh, "usr", "c_bill_cheap", "qk")],
@@ -705,7 +709,7 @@ def build_dashboards(root):
     def d1(t):
         for i, (s, label) in enumerate([("KPI Transfers", "stablecoin transfers (ex spam)"),
                                         ("KPI Volume", "value moved"),
-                                        ("KPI Payment share", "of transfers are payments under $1K"),
+                                        ("KPI Payment share", "of transfers are payments under $1,000"),
                                         ("KPI Fee", "median fee per transfer, last 12 months"),
                                         ("KPI Activation", "of new wallets send within 7 days"),
                                         ("KPI Retention", "of new wallets active in month 3")]):
@@ -732,10 +736,10 @@ def build_dashboards(root):
             ("95% CI -0.163 to -0.135. A 10% higher fee goes with about 1.5% fewer small transfers in that "
              "hour, holding hour-of-week and month fixed (HAC errors).\n\n", "11", False, "#1f2d3d"),
             ("Relative to large transfers: -0.241\n", "14", True, "#1f2d3d"),
-            ("Large tickets barely react. The under-$1K share of P2P falls from 62% in the cheapest hours "
+            ("Large tickets barely react. The under-$1,000 share of P2P falls from 62% in the cheapest hours "
              "to 47% in the most expensive decile.\n\n", "11", False, "#1f2d3d"),
             ("Decision: ", "11", True, "#1f2d3d"),
-            ("route payouts under $1K to the cheapest rail, and send them in the forecast cheapest hour "
+            ("route payouts under $1,000 to the cheapest rail, and send them at 05:00 UTC "
              "instead of 15:00 UTC. Use the Payout planner to size the saving.", "11", False, "#1f2d3d")])
 
     def d4(t):
@@ -743,7 +747,7 @@ def build_dashboards(root):
         text_zone(t, 800, 90, 380, 660, [
             ("Result: inconclusive, and we say so\n\n", "14", True, "#1f2d3d"),
             ("Dencun (13 Mar 2024) cut rollup costs on a known date, a natural experiment. Small tickets are "
-             "the treated group, large tickets ($10K+) the control.\n\n", "11", False, "#1f2d3d"),
+             "the treated group, large tickets ($10,000+) the control.\n\n", "11", False, "#1f2d3d"),
             ("Difference-in-differences: p = 0.09. Pre-period event-study coefficients drift up to 0.56 log "
              "points, and a placebo date (13 Dec 2023) shows a similar effect. Early March 2024 was a market "
              "surge that moved large tickets, so the two groups were not on parallel paths.\n\n",
@@ -788,10 +792,10 @@ def build_dashboards(root):
 
     def d9(t):
         param_zone(t, "p_offramp", 20, 80, 280, 60)
-        kpi(t, "KPI Saving low", "yearly saving vs low-cost providers, all 10 corridors", 310, 80, 215)
+        kpi(t, "KPI Saving low", "yearly saving vs low-cost providers, corridors where stablecoin wins", 310, 80, 215)
         kpi(t, "KPI Corridors won", "of 10 corridors where stablecoin is cheaper", 535, 80, 215)
         kpi(t, "KPI Saving bank", "yearly saving vs bank wires (4 corridors with bank quotes)", 760, 80, 215)
-        kpi(t, "KPI Timing cut", "network fee cut by sending at the forecast cheapest hour", 985, 80, 195)
+        kpi(t, "KPI Timing cut", "network fee cut by moving the batch to 05:00 UTC", 985, 80, 195)
         text_zone(t, 20, 145, 280, 45, [("Move the slider: what a local payout partner charges to convert "
                                          "stablecoins to local currency.", "9", False, "#666666")])
         sheet_zone(t, "Cost per payout by corridor", 20, 200, 700, 300)
@@ -801,7 +805,7 @@ def build_dashboards(root):
         text_zone(t, 20, 752, 1160, 18, [(
             f"Benchmarks: World Bank Remittance Prices Worldwide (CC BY 4.0), US to bank account, Q3 2024 to Q3 2025. "
             f"Planning assumptions: {MONTHLY:,.0f} payouts a month, ${TICKET:,.0f} median payout, corridor mix in "
-            f"config/client_profile.yml.", "8", False, "#8a94a6")])
+            f"config/company_profile.yml.", "8", False, "#8a94a6")])
 
     for name, q, fn in [
         ("1 Executive overview", "is stablecoin payment usage real, and is it growing?", d1),

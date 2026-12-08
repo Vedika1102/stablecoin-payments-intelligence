@@ -110,7 +110,7 @@ def pricing_tests(latest: pd.DataFrame) -> dict:
 
 
 def trend(d: pd.DataFrame, corridors: list[str]) -> tuple[pd.DataFrame, dict]:
-    """Price trend in the client's corridors. Which corridors the survey covers changes over time, so the
+    """Price trend in the company's corridors. Which corridors the survey covers changes over time, so the
     slope comes from a quote-level regression with corridor fixed effects, not from a line of medians."""
     d = d[d.destination_code.isin(corridors) & d.firm.isin(["Bank", "MTO"])].dropna(subset=["cc1_total_cost_pct"])
     q = d.groupby(["pk", "year_frac"]).cc1_total_cost_pct.median().rename("all").to_frame()
@@ -132,7 +132,7 @@ def chart(q: pd.DataFrame, table: pd.DataFrame, sc: dict, path) -> None:
     ax.plot(q.year_frac, q["MTO"], color=SERIES[1], label="money transfer operators (median)")
     ax.axhline(3, color=INK_2, linestyle=":", linewidth=1)
     ax.text(2016.3, 3.2, "UN SDG target 3%", color=INK_2, fontsize=8)
-    ax.set_title("Cost to send $200 to a bank account, client corridors")
+    ax.set_title("Cost to send $200 to a bank account, company corridors")
     ax.set_ylabel("total cost, % of amount (median quote)")
     ax.legend()
     ax = axes[1]
@@ -152,7 +152,7 @@ def chart(q: pd.DataFrame, table: pd.DataFrame, sc: dict, path) -> None:
 
 
 def main() -> dict:
-    profile = yaml.safe_load((ROOT / "config" / "client_profile.yml").read_text())
+    profile = yaml.safe_load((ROOT / "config" / "company_profile.yml").read_text())
     sc = profile["stablecoin"]
     d = load_rpw()
     periods = sorted(d.pk.unique())[-4:]
@@ -193,7 +193,7 @@ def main() -> dict:
 **Benchmark:** World Bank Remittance Prices Worldwide, US-outbound quotes paid into a bank account,
 {', '.join(period_labels)} ({len(latest):,} quotes). **Stablecoin cost:** network fee from the Q6 timed rule
 (last 180 days of real fees, ${network_usd:.2f} per payout) plus a {off:.1f}% off-ramp and
-{sc['on_ramp_pct']:.1f}% on-ramp. **Client volumes:** planning assumptions in `config/client_profile.yml`
+{sc['on_ramp_pct']:.1f}% on-ramp. **Company volumes:** planning assumptions in `config/company_profile.yml`
 ({profile['monthly_payouts']:,} payouts a month, ${profile['median_payout_usd']} median).
 
 ![corridors](figures/q5_corridor_costs.png)
@@ -201,17 +201,18 @@ def main() -> dict:
 ## Bottom line
 * **Against bank wires the case is clear.** In the {len(hb)} corridors with enough bank quotes
   ({', '.join(hb.corridor)}, {hb.payout_share.sum():.0%} of payouts), a ${profile['median_payout_usd']} payout costs ${w:.2f}
-  by bank against ${s_usd:.2f} by stablecoin: about **${base.saving_vs_bank_usd_per_year / 1e6:,.2f}M a year** on
+  by bank against ${s_usd:.2f} by stablecoin: about **${round(base.saving_vs_bank_usd_per_year, -3):,.0f} a year** on
   those corridors alone, and it stays positive up to a {sens.off_ramp_pct.max():.0f}% off-ramp.
 * **Against a low-cost digital provider it is corridor by corridor.** That benchmark costs ${wl:.2f} per payout
-  (MTO median ${wm:.2f}). At a {off:.1f}% off-ramp stablecoins save about
-  **${base.saving_vs_low_cost_usd_per_year / 1e6:,.2f}M a year** across all ten corridors, winning in {len(wins)} of {len(table)}
-  ({', '.join(c for c in wins.corridor)}) and lose in {', '.join(c for c in loses.corridor) or 'none'}.
+  (MTO median ${wm:.2f}). At a {off:.1f}% off-ramp stablecoins win in {len(wins)} of {len(table)}
+  corridors ({', '.join(c for c in wins.corridor)}) and lose in {', '.join(c for c in loses.corridor) or 'none'}. Launching
+  only the winning corridors saves about **${round(wins.annual_saving_vs_low_cost.sum(), -3):,.0f} a year**
+  (${round(base.saving_vs_low_cost_usd_per_year, -3):,.0f} if all ten switched).
 * **So the number to negotiate is the off-ramp.** Each corridor's `breakeven_off_ramp_vs_low_cost` below is the
   most a local payout partner can charge before stablecoins stop paying off.
 * **Speed is the second benefit.** {slow:.0%} of surveyed bank services take 2 days or more; a stablecoin
   payout settles in minutes, which matters to sellers who live on payout cash flow.
-* **Transfer prices {trend_word}.** In the client's corridors, holding the corridor fixed, the cost to send $200
+* **Transfer prices {trend_word}.** In the company's corridors, holding the corridor fixed, the cost to send $200
   moved {bt_:+.2f} pp a year since 2016 (95% CI {bci[0]:+.2f} to {bci[1]:+.2f}; banks {tr['Bank']['slope']:+.2f}, MTOs
   {tr['MTO']['slope']:+.2f}). The median quote is {tr['all']['latest']:.1f}% today. Waiting for prices to fall is not a plan.
 
@@ -235,13 +236,13 @@ stablecoins still cost less. Bank columns are n/a where the survey has fewer tha
 
 ## Recommendation
 1. Move bank-wire payouts to stablecoins first; that saving holds under every off-ramp assumption tested.
-2. Where the client already uses a low-cost provider, switch only in corridors where a payout partner contracts an
+2. Where the company already uses a low-cost provider, switch only in corridors where a payout partner contracts an
    off-ramp below the corridor's break-even, starting with {', '.join(c for c in wins.corridor[:3])}.
 3. Keep the existing provider as the fallback rail, and confirm with a randomized pilot before full rollout (Q7).
 
 ## Caveats
 * RPW surveys consumer remittance prices. Business payout contracts are often cheaper, so replace the benchmarks
-  with the client's contracted rates before a budget decision.
+  with the company's contracted rates before a budget decision.
 * The off-ramp is an assumption. Compliance, wallet support and FX hedging costs are outside this model.
 * Quotes with promotional exchange rates can show negative cost; they are kept as reported, and medians and
   percentiles limit their influence.

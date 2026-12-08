@@ -24,24 +24,25 @@
 5. **Against bank wires the case is clear; against low-cost providers it turns on the off-ramp.** Benchmarked on
    World Bank Remittance Prices Worldwide (1,057 US-outbound bank-account quotes, Q3 2024 to Q3 2025): a $250
    payout costs $8.10 by bank vs $2.90 by stablecoin in the four corridors with bank quotes. Against a low-cost
-   provider ($5.88) stablecoins save about $0.89M a year at a 1% off-ramp, winning in 9 of 10 corridors (not
-   Nigeria). Break-even off-ramp ranges from 0.4% to 5.3% by corridor. Banks charge 6.9 pp more than MTOs within
+   provider ($5.88) stablecoins win in 9 of 10 corridors at a 1% off-ramp (not Nigeria), saving $938,000 a year
+   in those nine. Break-even off-ramp ranges from 0.4% to 5.3% by corridor. Banks charge 6.9 pp more than MTOs within
    the same corridor (95% CI 3.4 to 10.4), and corridor prices have not fallen since 2016.
-6. **Sending at the right hour halves the network fee.** A walk-forward forecast of the cheapest hour cut the fee
-   per payout by 50% over 702 days (paired t-test p < 0.001), capturing 85% of the perfect-hindsight saving and
-   beating the 15:00 UTC run on 97% of days. Recent level: $0.68 per payout.
+6. **Moving the batch to 05:00 UTC cuts the network fee by 52%.** Over 702 days a fixed 05:00 UTC run was cheaper
+   than the 15:00 UTC run on 98% of days (paired t-test p < 0.001), and cut the fee by 62% on the second year after
+   the hour was chosen on the first. It also beat a walk-forward forecast of each day's cheapest hour ($1.79 vs
+   $1.86 per payout), so the simple rule wins.
 7. **The pilot is sized from real data.** At an 8.1% month-3 retention baseline, detecting +1 pp needs 12,326
    sellers per arm (about 11 weeks of enrolment plus 3 months of follow-up), confirmed by simulation. A live test
    of the timing rule would take months to years, so the backtest decides it.
 
-Volumes, corridor mix and the off-ramp are planning assumptions in `config/client_profile.yml`.
+Volumes, corridor mix and the off-ramp are planning assumptions in `config/company_profile.yml`.
 
 ## Recommendations
 | # | Recommendation | Evidence | How we'd measure it |
 |---|---|---|---|
 | 1 | Move bank-wire payouts to stablecoins first; switch low-cost-provider corridors only where a partner contracts an off-ramp below that corridor's break-even. | $8.10 vs $2.90 per payout vs banks; break-even 0.4% to 5.3% vs low-cost providers. | All-in cost per payout by corridor vs break-even, monthly. |
 | 2 | Run a randomized pilot of about 12,300 sellers per arm before full rollout, with guardrails and the decision rule fixed in advance. | Power analysis on an 8.1% real baseline, checked by simulation. | Month-3 payee retention, cost per payout, failed payouts. |
-| 3 | Route small-ticket payouts (under $1K) to the cheapest available rail, and send them in the forecast cheapest hour (Q6), not at 15:00 UTC. | Elasticity -0.149; small share falls 15 pp across fee deciles. | Share of small payouts sent in top-decile fee hours; cost per payout. |
+| 3 | Route small-ticket payouts (under $1K) to the cheapest available rail, and send them at 05:00 UTC (Q6), not at 15:00 UTC. | Elasticity -0.149; small share falls 15 pp across fee deciles. | Share of small payouts sent in top-decile fee hours; cost per payout. |
 | 4 | Redefine activation as "sent within 7 days **and** still holds a balance", and report pass-through wallets as their own segment. | Pass-through wallets are 80% of activated wallets with 5% 60-day activity, against 60% for holders. In a model without the flag, activation even looks like it predicts churn (odds ratio 0.55); with it, the sign flips (1.51). | Month-3 retention of the redefined activated group, by cohort. |
 | 5 | Focus retention work on wallets whose first receipt is $100 or more. | Odds of month-3 retention are 1.5x to 2.3x higher than for first receipts under $100, holding token and activation fixed. | Retention by first-receipt band, monthly. |
 | 6 | Treat USDT as the default for payment-like flows and USDC as the default for DeFi-connected users. | 34% of USDT transfers are small P2P vs 18% for USDC (Cohen's h 0.35). USDC wallets are 50% of DeFi-contract users vs 28% of payment-like wallets. | Token mix by segment, quarterly. |

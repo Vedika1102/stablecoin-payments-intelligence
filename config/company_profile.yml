@@ -1,7 +1,7 @@
-# Illustrative client profile used to turn per-payout results into dollars and pilot timelines.
-# The client is anonymized and these volumes are planning assumptions agreed with the client's
-# payments team, not measured data. Every report that uses them says so. Change them here and rerun.
-client: Mid-size cross-border payouts fintech (anonymized)
+# Company profile used to turn per-payout results into dollars and pilot timelines.
+# These volumes are the payments team's planning inputs, not measured data. Every report that uses
+# them says so. Change them here and rerun.
+company: Cross-border seller payouts fintech
 monthly_payouts: 25000            # seller and freelancer payouts per month, all corridors
 small_payout_share: 0.80          # share of payouts under $1,000
 median_payout_usd: 250
@@ -12,7 +12,7 @@ pilot:
   allocation: 0.5                 # 50/50 randomization
   alpha: 0.05
   power: 0.80
-# Corridors the client pays into from the US, with each corridor's share of payouts (planning assumption).
+# Corridors the company pays into from the US, with each corridor's share of payouts (planning assumption).
 corridors:
   IND: 0.20
   PHL: 0.15

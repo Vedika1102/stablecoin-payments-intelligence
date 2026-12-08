@@ -21,7 +21,7 @@ def test_period_key_orders_quarters():
 
 @pytest.mark.parametrize("off_ramp", [0.5, 1.0, 2.0, 3.0])
 def test_breakeven_matches_saving_sign(off_ramp):
-    profile = yaml.safe_load((ROOT / "config" / "client_profile.yml").read_text())
+    profile = yaml.safe_load((ROOT / "config" / "company_profile.yml").read_text())
     profile["stablecoin"]["off_ramp_pct"] = off_ramp
     d = load_rpw()
     latest = d[d.pk.isin(sorted(d.pk.unique())[-4:])]
@@ -31,5 +31,5 @@ def test_breakeven_matches_saving_sign(off_ramp):
 
 
 def test_corridor_shares_sum_to_one():
-    profile = yaml.safe_load((ROOT / "config" / "client_profile.yml").read_text())
+    profile = yaml.safe_load((ROOT / "config" / "company_profile.yml").read_text())
     assert sum(profile["corridors"].values()) == pytest.approx(1.0)

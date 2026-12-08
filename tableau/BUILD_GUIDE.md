@@ -118,7 +118,7 @@ identical columns, so it's a data source swap.
   move the slider and watch corridors flip.
 * Bar: `breakeven_off_ramp_vs_low_cost` by corridor with a reference line at the parameter.
 * Line: running sum of (`fixed` - `timed`) by `day` from the backtest, titled
-  "Sending at the cheapest forecast hour halves the network fee".
+  "Moving the batch to 05:00 UTC cuts the network fee by 52%".
 
 ## 3. Style rules
 * One color per flow category, kept the same on every dashboard. Suggested order: P2P under $1K

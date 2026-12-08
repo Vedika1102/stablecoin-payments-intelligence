@@ -7,8 +7,8 @@ stablecoins stay at least as active, at a lower cost per payout, without more fa
 ## Design
 * **Unit and randomization:** seller, 50/50, stratified by corridor and by payout size band, assigned when the
   seller's next payout is approved. Randomizing sellers (not payouts) keeps one seller from seeing both rails.
-* **Eligible sellers:** 40% of the client's sellers in the pilot corridors, about
-  2,308 a week under the planning assumptions in `config/client_profile.yml`.
+* **Eligible sellers:** 40% of the company's sellers in the pilot corridors, about
+  2,308 a week under the planning assumptions in `config/company_profile.yml`.
 * **Primary metric:** month-3 payee retention, as defined in the metric catalog (`month3_payee_retention`).
 * **Cost metric:** all-in cost per payout (network fee under the Q6 timed rule plus on and off ramp) against the corridor wire cost (Q5).
 * **Guardrails** (stop the pilot if breached): failed or returned payouts above 0.5%, payout support tickets per

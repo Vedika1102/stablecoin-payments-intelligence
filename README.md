@@ -16,7 +16,7 @@ Ethereum for two years (Jul 2023 to Jun 2025), read straight from the
 4. How do new wallets activate and retain, and what predicts retention?
 
 5. What would a payout cost by stablecoin against wires and low-cost providers, corridor by corridor?
-6. Can the client cut network fees by choosing when to send each day's payouts?
+6. Can the company cut network fees by choosing when to send each day's payouts?
 7. How large and how long must a pilot be to give a clear answer?
 
 **Headline findings** (full memo: [`docs/findings_memo.md`](docs/findings_memo.md))
@@ -27,14 +27,14 @@ Ethereum for two years (Jul 2023 to Jun 2025), read straight from the
 * A tempting Dencun causal story **fails** its placebo and pre-trend checks, and the memo says so.
 * Found and removed **11.9M address-poisoning spam transfers** that would have inflated small-payment counts.
 * Against World Bank corridor prices, a $250 payout costs **$8.10 by bank wire vs $2.90 by stablecoin**; against
-  low-cost providers stablecoins save **~$0.89M a year at a 1% off-ramp, winning in 9 of 10 corridors**
+  low-cost providers stablecoins win in **9 of 10 corridors at a 1% off-ramp, saving $938,000 a year** in those nine
   ([`reports/q5_payout_business_case.md`](reports/q5_payout_business_case.md)).
-* Sending at the forecast cheapest hour **cuts the network fee per payout by 50%** in a 702-day walk-forward
-  backtest ([`reports/q6_fee_timing.md`](reports/q6_fee_timing.md)).
-* A pilot to detect a 1 pp retention lift needs **12,326 sellers per arm**, sized from an 8.1% real baseline and
+* Moving the daily batch from 15:00 to **05:00 UTC cuts the network fee per payout by 52%** over 702 days (62% out
+  of sample), and beat a forecast model that picks each day's hour ([`reports/q6_fee_timing.md`](reports/q6_fee_timing.md)).
+* A pilot to detect a 1 point retention lift needs **12,326 sellers per arm**, sized from an 8.1% real baseline and
   checked by simulation ([`reports/q7_pilot_design.md`](reports/q7_pilot_design.md)).
 
-Dollar figures use planning assumptions in [`config/client_profile.yml`](config/client_profile.yml)
+Dollar figures use planning assumptions in [`config/company_profile.yml`](config/company_profile.yml)
 (volumes, corridor mix, off-ramp), each with a sensitivity table.
 
 ## Operating layer
@@ -94,13 +94,13 @@ make test                           # unit tests (Spark + stats)
 make lake START=2024-03-01 END=2024-03-31   # one month: bronze, contract registry, silver, gold
 make warehouse                      # dbt build on DuckDB (dev target)
 make analysis extracts              # reports/*.md, figures, Tableau CSVs
-make catalog wbr client             # metric catalog + tests, weekly business review, Q5 to Q7 (run from the CSV extracts)
+make catalog wbr business           # metric catalog + tests, weekly business review, Q5 to Q7 (run from the CSV extracts)
 python scripts/pipeline_report.py   # reports/pipeline_run.md
 ```
 
 The full two-year backfill took about 3 hours on a 4-core, 16 GB machine (`scripts/run_backfill.sh`).
 On AWS: `terraform apply` in `infra/terraform`, upload the package (`make package`), then start the
-Step Functions state machine with a backfill input. Roughly $9 of Glue for the full window.
+Step Functions state machine with a backfill input.
 
 ## Repository layout
 ```
